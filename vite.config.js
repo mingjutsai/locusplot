@@ -8,5 +8,5 @@ export default defineConfig({
         lib: { entry: "src/index.js", name: "LocusPlot", formats: ["es", "cjs"], fileName: (f) => (f === "es" ? "locusplot.js" : "locusplot.cjs") },
         rollupOptions: { external: ["react", "react-dom", "react/jsx-runtime"] },
     },
-    test: { environment: "node" },
+    test: { environment: "node", include: ["test/*.test.js"] },   // test/browser needs Playwright and a running demo
 });
