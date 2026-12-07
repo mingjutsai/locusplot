@@ -1,44 +1,172 @@
-import { chromium } from "playwright";
+// Browser test of the demo page. Start the demo first (npm run dev -- --port 5181), then:
+//   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs node test/browser/demo.test.mjs
+// PLAYWRIGHT_MODULE is only needed when Playwright is not installed in this package. SHOTS sets the screenshot folder.
 import fs from "fs";
+import os from "os";
+import path from "path";
 import { ldColor } from "../../src/scale.js";
-const out = process.env.SHOTS || "/tmp";
+
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const BASE = process.env.DEMO_URL || "http://127.0.0.1:5181";
+const out = process.env.SHOTS || os.tmpdir();
 const b = await chromium.launch();
-const p = await b.newPage({ viewport: { width: 1100, height: 900 } });
+const p = await b.newPage({ viewport: { width: 1100, height: 1000 }, acceptDownloads: true });
 const errs = []; p.on("pageerror", (e) => errs.push(e.message.slice(0, 200))); p.on("console", (m) => m.type() === "error" && errs.push(m.text().slice(0, 200)));
-const ok = (n, c, x = "") => console.log((c ? "PASS " : "FAIL ") + n + (x ? " | " + x : ""));
+let failed = 0;
+const ok = (n, c, x = "") => { if (!c) failed += 1; console.log((c ? "PASS " : "FAIL ") + n + (x !== "" ? " | " + x : "")); };
+const data = (l) => JSON.parse(fs.readFileSync(new URL(`../../demo/data/${l}.json`, import.meta.url)));
+const open = async (query) => { await p.goto(`${BASE}/?${query}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400); };
 const stats = () => p.evaluate(() => {
     const q = (s) => [...document.querySelectorAll(s)];
     const fills = {}; for (const e of q('[data-layer="association"] > *')) { const f = e.getAttribute("fill"); fills[f] = (fills[f] || 0) + 1; }
-    return { assoc: q('[data-layer="association"] > *').length, pip: q('[data-layer="pip"] > *').length, genes: q('[data-layer="genes"] > g').length, fills, region: document.querySelector("#region")?.innerText };
+    return {
+        assoc: q('[data-layer="association"] > *').length, pip: q('[data-layer="pip"] > *').length, genes: q('[data-layer="genes"] > g').length, fills,
+        region: document.querySelector("#region")?.innerText,
+        setMarkers: q('[data-layer="association"] > [data-set]').length, setLegend: q('[data-layer="set-legend"] > g').length,
+        labels: q('[data-layer="labels"] > text').map((t) => t.textContent), guides: q('[data-layer="guide"]').length,
+        tracks: q('[data-layer="track"]').map((t) => t.getAttribute("data-track")),
+        intervals: Object.fromEntries(q('[data-layer="intervals"]').map((g) => [g.getAttribute("data-track"), g.querySelectorAll("rect").length])),
+        arcs: q('[data-layer="arcs"] > g').length, arcLegend: q('[data-layer="arc-legend"] > g').length,
+        emphasised: q('[data-layer="genes"] > g[data-emphasis]').map((g) => g.getAttribute("data-gene")), tss: q('[data-layer="tss"]').length,
+        height: Number(document.querySelector("svg[role=img]").getAttribute("height")), width: Number(document.querySelector("svg[role=img]").getAttribute("width")),
+    };
 });
-for (const locus of ["eBMD_L0356", "Ap-LM_L0363"]) {
-    await p.goto(`http://localhost:5181/?locus=${locus}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(500);
-    const s = await stats(); console.log(locus, JSON.stringify(s));
-    await p.screenshot({ path: `${out}/${locus}.png` });
+const picked = () => p.locator("#picked").innerText();
+const widthOf = (r) => { const [a, c] = r.split(":")[1].split("–").map((x) => Number(x.replace(/,/g, ""))); return c - a; };
+
+// ---- every locus renders
+for (const locus of ["eBMD_L0356", "Ap-LM_L0225", "Ap-LM_L0363"]) {
+    await open(`locus=${locus}`); const s = await stats(), d = data(locus);
+    ok(`${locus}: all variants, sets, tracks and genes drawn`, s.assoc === d.variants.length && s.setLegend === Math.min(8, d.credibleSets.length) && s.tracks.length === 3 && s.genes === d.genes.length,
+        `variants ${s.assoc}, set markers ${s.setMarkers}, sets in legend ${s.setLegend}, arcs ${s.arcs}, genes ${s.genes}`);
+    await p.screenshot({ path: `${out}/${locus}.png`, fullPage: true });
 }
-await p.goto("http://localhost:5181/?locus=eBMD_L0356"); await p.waitForSelector("svg[role=img]");
+
+// ---- association, fine-mapping and genes (as in 0.1.0)
+await open("locus=eBMD_L0356&plain=1");
+const d = data("eBMD_L0356");
 const s0 = await stats();
-ok("all variants drawn", s0.assoc === 3865, `${s0.assoc}`); ok("PIP points drawn", s0.pip === 15, `${s0.pip}`); ok("genes drawn", s0.genes === 8, `${s0.genes}`);
-const data = JSON.parse(fs.readFileSync(new URL("../../demo/data/eBMD_L0356.json", import.meta.url)));
-const expect = {}; for (const v of data.variants) { const c = ldColor(v.r2, v.ref); expect[c] = (expect[c] || 0) + 1; }
+ok("plain: all variants drawn", s0.assoc === 3865, s0.assoc); ok("plain: PIP points drawn", s0.pip === d.variants.filter((v) => v.pip !== null).length, s0.pip); ok("plain: genes drawn", s0.genes === 8, s0.genes);
+ok("plain: no tracks, set markers, labels or guides", s0.tracks.length === 0 && s0.setMarkers === 0 && s0.labels.length === 0 && s0.guides === 0 && s0.emphasised.length === 0 && s0.tss === 0);
+const expect = {}; for (const v of d.variants) { const c = ldColor(v.r2, v.ref); expect[c] = (expect[c] || 0) + 1; }
 ok("colour of every point follows its r2", JSON.stringify(Object.entries(s0.fills).sort()) === JSON.stringify(Object.entries(expect).sort()), JSON.stringify(s0.fills));
 await p.click("button[aria-label='Zoom in']"); await p.waitForTimeout(200); const s1 = await stats();
-const widthOf = (r) => { const [a, b] = r.split(":")[1].split("–").map((x) => Number(x.replace(/,/g, ""))); return b - a; };
 ok("zoom in halves the window", Math.abs(widthOf(s1.region) / widthOf(s0.region) - 0.5) < 0.01, s1.region);
 const box = await p.locator("svg[role=img]").boundingBox();
 await p.mouse.move(box.x + 500, box.y + 150); await p.mouse.down(); await p.mouse.move(box.x + 350, box.y + 150, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
 const s2 = await stats(); ok("drag pans", s2.region !== s1.region, s2.region);
-await p.click("text=reset"); await p.waitForTimeout(200); ok("reset shows the whole locus", (await stats()).region === s0.region);
-// hover and click the lead variant (highest point)
-const lead = await p.evaluate(() => { let best = null; for (const e of document.querySelectorAll('[data-layer="association"] > *')) { const b = e.getBoundingClientRect(); if (!best || b.top < best.top) best = { x: b.left + b.width / 2, y: b.top + b.height / 2, top: b.top }; } return best; });
+await p.click("button[aria-label='Show the whole locus']"); await p.waitForTimeout(200); ok("reset shows the whole locus", (await stats()).region === s0.region);
+const lead = await p.evaluate(() => { let best = null; for (const e of document.querySelectorAll('[data-layer="association"] > *')) { const r = e.getBoundingClientRect(); if (!best || r.top < best.top) best = { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top }; } return best; });
 await p.mouse.move(lead.x, lead.y); await p.waitForTimeout(200);
 const tip = await p.locator("[role=tooltip]").innerText().catch(() => "");
 ok("tooltip on hover", /-log10 P/.test(tip), tip.replace(/\n/g, " | "));
 await p.mouse.click(lead.x, lead.y); await p.waitForTimeout(200);
-ok("click selects a variant", (await p.locator("#picked").innerText()).startsWith("Selected: "), await p.locator("#picked").innerText());
-await p.screenshot({ path: `${out}/eBMD_selected.png` });
-await p.mouse.dblclick(box.x + 500, box.y + 150); await p.waitForTimeout(200); ok("double-click zooms in", (await stats()).region !== s0.region);
+ok("click selects a variant", (await picked()).startsWith("Selected: rs"), await picked());
+await p.mouse.dblclick(box.x + 500, box.y + 250); await p.waitForTimeout(200); ok("double-click zooms in", (await stats()).region !== s0.region);
+
+// ---- keyboard
+await open("locus=eBMD_L0356&plain=1");
+await p.locator("[role=group]").focus();
+await p.keyboard.press("+"); await p.waitForTimeout(150); const k1 = await stats();
+ok("keyboard: + zooms in", Math.abs(widthOf(k1.region) / widthOf(s0.region) - 0.5) < 0.01, k1.region);
+await p.keyboard.press("ArrowRight"); await p.waitForTimeout(150); const k2 = await stats();
+ok("keyboard: arrow pans", k2.region !== k1.region && widthOf(k2.region) === widthOf(k1.region), k2.region);
+await p.keyboard.press("0"); await p.waitForTimeout(150); ok("keyboard: 0 shows the whole locus", (await stats()).region === s0.region);
+const labels = await p.$$eval("button", (bs) => bs.map((x) => x.getAttribute("aria-label")));
+ok("buttons have accessible names", ["Zoom out", "Zoom in", "Show the whole locus", "Save as SVG", "Save as PNG"].every((l) => labels.includes(l)), labels.join(", "));
+
+// ---- credible sets, labels, highlight
+await open("locus=eBMD_L0356");
+const f = await stats();
+const inSets = d.variants.filter((v) => v.cs !== undefined);
+ok("credible-set variants have their own markers", f.setMarkers === inSets.filter((v) => !v.ref).length && f.assoc === 3865, `${f.setMarkers} of ${inSets.length} set variants (the reference keeps its diamond)`);
+ok("one legend entry per credible set", f.setLegend === d.credibleSets.length, f.setLegend);
+const shapes = await p.$$eval('[data-layer="association"] > [data-set]', (es) => { const m = {}; for (const e of es) { const k = e.getAttribute("data-set"); (m[k] = m[k] || new Set()).add(e.getAttribute("d").replace(/[0-9.,-]+/g, "#")); } return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, [...v].length])); });
+const shapeKinds = await p.$$eval('[data-layer="association"] > [data-set]', (es) => new Set(es.map((e) => e.getAttribute("data-set") + ":" + (e.getAttribute("d").match(/[A-Za-z]/g) || []).join(""))).size);
+ok("each credible set has one shape and the sets differ", Object.values(shapes).every((n) => n === 1) && shapeKinds === d.credibleSets.length, JSON.stringify(shapes));
+ok("lead variant of each set is labelled", f.labels.length === d.credibleSets.length, f.labels.join(", "));
+ok("highlighted variant has a guide", f.guides === 1 && f.labels.includes(d.leadRsid), d.leadRsid);
+
+// ---- tracks
+ok("three tracks in the given order", JSON.stringify(f.tracks) === JSON.stringify(["sets", "elements", "interactions"]), f.tracks.join(", "));
+ok("interval tracks draw every interval", f.intervals.elements === d.elements.length && f.intervals.sets === d.credibleSets.length, JSON.stringify(f.intervals));
+ok("arc track draws every interaction", f.arcs === d.interactions.length, f.arcs);
+ok("arc groups have a legend", f.arcLegend === new Set(d.interactions.map((a) => a.group)).size, f.arcLegend);
+const arcBox = await p.evaluate(() => { const e = document.querySelector('[data-layer="arcs"] [data-hit]'); const g = e.getBBox(), m = e.getScreenCTM(); return { x: m.e + (g.x + g.width / 2) * m.a, y: m.f + g.y * m.d + 1 }; });
+await p.mouse.move(arcBox.x, arcBox.y); await p.waitForTimeout(250);
+const arcTip = await p.locator("[role=tooltip]").innerText().catch(() => "");
+ok("arc tooltip on hover", /observed \/ expected/.test(arcTip), arcTip.replace(/\n/g, " | "));
+await p.mouse.click(arcBox.x, arcBox.y); await p.waitForTimeout(200);
+ok("arc click reaches the host", /interaction of/.test(await picked()), await picked());
+const elBox = await p.locator('[data-layer="intervals"][data-track="elements"] rect').first().boundingBox();
+await p.mouse.click(elBox.x + elBox.width / 2, elBox.y + elBox.height / 2); await p.waitForTimeout(200);
+ok("interval click reaches the host", /^Selected: element/.test(await picked()), await picked());
+const h0 = f.height;
+const toggle = await p.locator('[data-layer="track"][data-track="interactions"] [data-hit^="toggle"]').boundingBox();
+await p.mouse.click(toggle.x + toggle.width / 2, toggle.y + toggle.height / 2); await p.waitForTimeout(250);
+const c1 = await stats();
+ok("collapsing a track hides its content and shortens the plot", c1.arcs === 0 && c1.height === h0 - 80 && c1.tracks.length === 3, `${h0} -> ${c1.height}`);
+const toggle2 = await p.locator('[data-layer="track"][data-track="interactions"] [data-hit^="toggle"]').boundingBox();
+await p.mouse.click(toggle2.x + toggle2.width / 2, toggle2.y + toggle2.height / 2); await p.waitForTimeout(250);
+ok("expanding it again restores it", (await stats()).arcs === d.interactions.length);
+await p.click("button[aria-label='Zoom in']"); await p.waitForTimeout(250); const z = await stats();
+ok("tracks follow zoom", z.arcs <= d.interactions.length && z.intervals.elements <= d.elements.length && widthOf(z.region) < widthOf(f.region), `arcs ${z.arcs}, elements ${z.intervals.elements}`);
+await p.screenshot({ path: `${out}/eBMD_zoomed_tracks.png`, fullPage: true });
+
+// ---- genes
+await open("locus=eBMD_L0356");
+ok("top-ranked genes are emphasised", JSON.stringify(f.emphasised.sort()) === JSON.stringify([...d.topGenes].sort()), f.emphasised.join(", "));
+ok("TSS markers drawn", f.tss === d.genes.filter((g) => g.tss).length && f.tss > 0, f.tss);
+const gb = await p.locator('[data-layer="genes"] > g[data-gene="RSPO3"] [data-hit]').boundingBox();
+await p.mouse.click(gb.x + gb.width / 2, gb.y + gb.height / 2); await p.waitForTimeout(200);
+ok("gene click reaches the host", (await picked()) === "Selected: gene RSPO3", await picked());
+
+// ---- export
+const exp = await p.evaluate(async () => {
+    const h = window.__plot.current; const svg = h.toSVG(); const size = h.getSize();
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    const png = await h.toPNG({ scale: 2 }); const bmp = await createImageBitmap(png);
+    const png1 = await h.toPNG({ scale: 1 }); const bmp1 = await createImageBitmap(png1);
+    // a few pixels must not be background
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height; const ctx = c.getContext("2d"); ctx.drawImage(bmp, 0, 0);
+    const px = ctx.getImageData(0, 0, bmp.width, bmp.height).data; let ink = 0; for (let i = 0; i < px.length; i += 4 * 97) if (px[i] < 250 || px[i + 1] < 250 || px[i + 2] < 250) ink += 1;
+    return {
+        size, bytes: svg.length, parseError: doc.querySelector("parsererror") ? doc.querySelector("parsererror").textContent.slice(0, 120) : null,
+        root: doc.documentElement.nodeName, xmlns: doc.documentElement.getAttribute("xmlns"), w: doc.documentElement.getAttribute("width"), hgt: doc.documentElement.getAttribute("height"),
+        font: doc.documentElement.getAttribute("font-family"),
+        assoc: doc.querySelectorAll('[data-layer="association"] > *').length, arcs: doc.querySelectorAll('[data-layer="arcs"] > g > path').length,
+        intervals: doc.querySelectorAll('[data-layer="intervals"] rect').length, genes: doc.querySelectorAll('[data-layer="genes"] > g').length,
+        skipped: doc.querySelectorAll('[data-export="skip"]').length, styled: doc.querySelectorAll("[style]").length, hitAttr: (svg.match(/data-hit=/g) || []).length,
+        titles: [...doc.querySelectorAll('[data-layer="track"] > text')].map((t) => t.textContent),
+        png: { bytes: png.size, type: png.type, w: bmp.width, h: bmp.height, ink }, png1: { w: bmp1.width, h: bmp1.height },
+    };
+});
+ok("SVG export is a well-formed stand-alone document", !exp.parseError && exp.root === "svg" && exp.xmlns === "http://www.w3.org/2000/svg" && Number(exp.w) === exp.size.width && Number(exp.hgt) === exp.size.height && /sans-serif/.test(exp.font), `${exp.bytes} bytes, ${exp.w} x ${exp.hgt}`);
+ok("SVG export holds every variant, arc, interval and gene", exp.assoc === 3865 && exp.arcs === d.interactions.length && exp.intervals === d.elements.length + d.credibleSets.length && exp.genes === 8, `variants ${exp.assoc}, arcs ${exp.arcs}, intervals ${exp.intervals}, genes ${exp.genes}`);
+ok("SVG export leaves out hit areas, toggles and screen styles", exp.skipped === 0 && exp.styled === 0 && exp.hitAttr === 0 && exp.titles.length === 3, `titles: ${exp.titles.join(" / ")}`);
+ok("PNG export has the requested size and is not blank", exp.png.type === "image/png" && exp.png.w === exp.size.width * 2 && exp.png.h === exp.size.height * 2 && exp.png1.w === exp.size.width && exp.png.ink > 200, `${exp.png.w} x ${exp.png.h}, ${exp.png.bytes} bytes, ${exp.png.ink} sampled inked pixels`);
+for (const [label, ext] of [["Save as SVG", "svg"], ["Save as PNG", "png"]]) {
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`button[aria-label='${label}']`)]);
+    const file = path.join(out, `export_eBMD_L0356.${ext}`); await dl.saveAs(file);
+    ok(`${ext.toUpperCase()} button downloads a file named after fileName`, dl.suggestedFilename() === `eBMD_L0356.${ext}` && fs.statSync(file).size > 10000, `${dl.suggestedFilename()}, ${fs.statSync(file).size} bytes`);
+}
+
+// ---- width
 await p.setViewportSize({ width: 600, height: 900 }); await p.waitForTimeout(400);
-ok("resizes with its container", (await p.locator("svg[role=img]").getAttribute("width")) < 620, await p.locator("svg[role=img]").getAttribute("width"));
+ok("follows its container when no width is given", (await stats()).width < 620, (await stats()).width);
+await p.setViewportSize({ width: 1100, height: 1000 });
+await open("locus=eBMD_L0356&fixed=700"); ok("keeps a given width", (await stats()).width === 700, (await stats()).width);
+
+// ---- many variants
+for (const n of [20000]) {
+    const times = [];
+    for (let i = 0; i < 3; i += 1) { await p.goto(`${BASE}/?perf=${n}`); await p.waitForFunction(() => window.__renderMs !== undefined, null, { timeout: 60000 }); times.push(Math.round(await p.evaluate(() => window.__renderMs))); }
+    const s = await stats();
+    const t0 = Date.now(); await p.click("button[aria-label='Zoom in']"); await p.waitForFunction((w) => document.querySelector("#region").innerText.length && document.querySelectorAll('[data-layer="association"] > *').length < w, s.assoc + 1); const zoomMs = Date.now() - t0;
+    ok(`${n} variants are all drawn`, s.assoc === n, `first render ${times.join(", ")} ms (three runs); zoom ${zoomMs} ms`);
+}
+
 console.log("errors:", [...new Set(errs)]);
+console.log(failed ? `${failed} FAILED` : "all passed");
 await b.close();
+process.exit(failed || errs.length ? 1 : 0);
