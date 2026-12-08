@@ -2,7 +2,7 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
-## 0.3.1 (unreleased)
+## 0.3.1 (2026-12-08)
 
 Changed
 - Arc labels avoid arc strokes as well as other labels: each label starts above its own arc's apex and moves up, then
