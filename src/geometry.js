@@ -88,7 +88,9 @@ export function weightScale(weights, domain, fallback = 0.6) {
 export function packIntervals(intervals, gap = 0) {
     const ends = [];
     const items = [];
-    for (const it of [...intervals].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    // ties are broken by id and label so that the layout does not depend on the input order
+    const tie = (x) => String(x.id ?? x.label ?? "");
+    for (const it of [...intervals].sort((a, b) => a.start - b.start || a.end - b.end || tie(a).localeCompare(tie(b)))) {
         let r = ends.findIndex((e) => it.start > e + gap);
         if (r === -1) { r = ends.length; ends.push(it.end); } else ends[r] = it.end;
         items.push({ ...it, row: r });
@@ -106,4 +108,49 @@ export function leadVariants(variants) {
         if (better) lead.set(v.cs, v);
     }
     return lead;
+}
+
+/**
+ * Width of a text in pixels, estimated from its length (no font metrics, so the layout is the same in every browser
+ * and in static rendering). The factor fits Arial/Helvetica/Liberation Sans at 0.55 em per character on average.
+ */
+export const estimateTextWidth = (text, fontSize = 11, perEm = 0.55) => String(text ?? "").length * fontSize * perEm;
+
+/**
+ * TSS marks of a gene, given as positions or as { pos, label?, emphasis?, color? }; returns objects sorted by
+ * position with duplicates removed (an emphasised entry wins over a plain one at the same position).
+ */
+export function normalizeTss(tss) {
+    const m = new Map();
+    for (const t of tss || []) {
+        const o = typeof t === "number" ? { pos: t } : { ...t };
+        if (!Number.isFinite(o.pos)) continue;
+        const cur = m.get(o.pos);
+        if (!cur || (o.emphasis && !cur.emphasis)) m.set(o.pos, o);
+    }
+    return [...m.values()].sort((a, b) => a.pos - b.pos);
+}
+
+/**
+ * Place labels above arc apexes without overlap. `labels` are { x, y, width, text? } in pixels (x is the centre, y the
+ * baseline the label would like). Labels with the same text whose centres are within `mergePx` of each other are
+ * drawn once (arcs that share a bin pair share their values). Each label is moved up by `lineHeight` until it
+ * overlaps no label already placed (placed from the lowest apex upward, ties by x); a label that would rise above
+ * `top` is left out. Returns the y of each label in the input order, or null for labels not drawn.
+ */
+export function placeLabels(labels, lineHeight = 11, gap = 4, { top = -Infinity, mergePx = 6 } = {}) {
+    const order = labels.map((l, i) => i).sort((a, b) => labels[b].y - labels[a].y || labels[a].x - labels[b].x || a - b);
+    const placed = [];
+    const ys = new Array(labels.length).fill(null);
+    for (const i of order) {
+        const l = labels[i];
+        if (l.text !== undefined && placed.some((p) => p.text === l.text && Math.abs(p.x - l.x) <= mergePx)) continue;
+        let y = l.y;
+        const clash = (yy) => placed.some((p) => Math.abs(p.y - yy) < lineHeight && Math.abs(p.x - l.x) < (p.width + l.width) / 2 + gap);
+        while (clash(y) && y >= top) y -= lineHeight;
+        if (y < top) continue;
+        placed.push({ x: l.x, y, width: l.width, text: l.text });
+        ys[i] = y;
+    }
+    return ys;
 }

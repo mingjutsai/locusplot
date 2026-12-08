@@ -28,9 +28,17 @@ export interface Gene {
     strand?: "+" | "-" | string;
     /** [start, end] pairs */
     exons?: Array<[number, number]>;
-    /** transcription start sites to mark */
-    tss?: number[];
+    /** transcription start sites to mark; objects can emphasise one (e.g. the TSS in contact) and label it */
+    tss?: Array<number | TssMark>;
     [key: string]: unknown;
+}
+
+export interface TssMark {
+    pos: number;
+    label?: string;
+    /** drawn taller, thicker and in the emphasis colour */
+    emphasis?: boolean;
+    color?: string;
 }
 
 export interface CredibleSet {
@@ -64,13 +72,28 @@ export interface Arc {
     /** key into the track's `colors`; groups get a legend */
     group?: string | number;
     color?: string;
+    /** text drawn at the apex when the track has showLabels (e.g. "22 contacts, 4.35×") */
+    text?: string;
+    [key: string]: unknown;
+}
+
+export interface Marker {
+    pos: number;
+    id?: string | number;
+    label?: string;
+    /** one of SET_SHAPES or "circle" (default "square") */
+    shape?: string;
+    color?: string;
+    /** radius in pixels */
+    size?: number;
     [key: string]: unknown;
 }
 
 interface TrackBase<T> {
     /** stable key for the collapse state; the title is used when omitted */
     id?: string;
-    title: string;
+    /** shown above the track; may be empty */
+    title?: string;
     /** content height in pixels */
     height?: number;
     /** start collapsed */
@@ -98,26 +121,70 @@ export interface ArcTrack extends TrackBase<Arc> {
     arcs: Arc[];
     /** [low, high] weights mapped to the faintest and the strongest line */
     weightDomain?: [number, number];
+    /** draw each arc's `text` at its apex; labels that do not fit are left out, repeated close labels drawn once */
+    showLabels?: boolean;
+    /** always show the legend (groups, or `legendLabel` for a track without groups) */
+    legend?: boolean;
+    legendLabel?: string;
+    /** fixed opacity and line width instead of the weight scale */
+    opacity?: number;
+    lineWidth?: number;
 }
 
-export type Track = IntervalTrack | ArcTrack;
+export interface MarkerTrack extends TrackBase<Marker> {
+    type: "markers";
+    markers: Marker[];
+    shape?: string;
+    size?: number;
+}
+
+export type Track = IntervalTrack | ArcTrack | MarkerTrack;
 
 export type GeneEmphasis = true | string | { color?: string; label?: string };
+
+export interface FontFace {
+    family: string;
+    /** data URL (or URL) of the font file */
+    src: string;
+    format?: "truetype" | "opentype" | "woff" | "woff2";
+    weight?: string | number;
+    style?: string;
+}
 
 export interface ExportOptions {
     /** background colour; null for a transparent file */
     background?: string | null;
     title?: string;
+    /** embed a font so the file looks the same on every machine */
+    fontFace?: FontFace | FontFace[];
+    /** print width; the height follows the plot (SVG: width and height in mm, viewBox in plot pixels) */
+    widthMm?: number;
+    widthIn?: number;
+    /** PNG pixel density, written into the file (default 300 when a print width is given) */
+    dpi?: number;
+    /** PNG pixels per plot pixel when no dpi or print width is given (default 2) */
+    scale?: number;
+    /** keep the ring of the selected variant (left out by default) */
+    includeSelection?: boolean;
+}
+
+export interface PrintSize {
+    widthMm: number; heightMm: number; widthIn: number; heightIn: number;
+    /** PNG pixel size at `dpi` */
+    widthPx: number; heightPx: number; dpi: number;
+    /** PNG pixels per plot pixel */
+    scale: number;
 }
 
 export interface LocusPlotHandle {
     /** the current view as a stand-alone SVG document */
     toSVG(options?: ExportOptions): string;
-    /** the current view as a PNG, `scale` times the on-screen size (default 2) */
-    toPNG(options?: ExportOptions & { scale?: number }): Promise<Blob>;
-    /** save the current view; the name is given without an extension */
-    download(format?: "svg" | "png", fileName?: string, options?: ExportOptions & { scale?: number }): Promise<void>;
+    /** the current view as a PNG */
+    toPNG(options?: ExportOptions): Promise<Blob>;
+    /** save the current view; the name is given without an extension; options default to the exportOptions prop */
+    download(format?: "svg" | "png", fileName?: string, options?: ExportOptions): Promise<void>;
     getSize(): { width: number; height: number };
+    printSize(options: { widthMm?: number; widthIn?: number; widthPx?: number; dpi?: number }): PrintSize;
 }
 
 export interface LocusPlotProps {
@@ -160,9 +227,29 @@ export interface LocusPlotProps {
     exportButtons?: boolean;
     /** file name of the downloads, without extension (default "locusplot") */
     fileName?: string;
+    /** options of the SVG and PNG buttons (e.g. { widthMm: 170, dpi: 300 }) */
+    exportOptions?: ExportOptions;
     renderTooltip?: (variant: Variant) => React.ReactNode;
     className?: string;
     style?: React.CSSProperties;
+    /** false: draw only, without event handlers, hit areas, buttons or inline styles (used by static rendering) */
+    interactive?: boolean;
+    /** multiplies every font size (e.g. 0.8 for a small figure panel) */
+    fontScale?: number;
+    /** title above the plot */
+    title?: string;
+    /** panel letter at the top left, for figure assembly */
+    panelLabel?: string;
+    /** false: no association panel; the x axis is drawn under the genes (default true) */
+    showAssociation?: boolean;
+    /** false: no r² and credible-set legends (default true) */
+    showLegend?: boolean;
+    /** false: no x axis (default true) */
+    showAxis?: boolean;
+    /** smaller association panel (150 px), no PIP panel unless showPip, at most two rows of genes */
+    compact?: boolean;
+    /** genes beyond this many rows are left out, with a note "+n more genes not shown" */
+    maxGeneRows?: number;
 }
 
 export declare const LocusPlot: React.ForwardRefExoticComponent<LocusPlotProps & React.RefAttributes<LocusPlotHandle>>;
@@ -191,8 +278,17 @@ export declare function weightScale(weights: Array<number | null | undefined>, d
 export declare function packIntervals<T extends { start: number; end: number }>(intervals: T[], gap?: number): { items: Array<T & { row: number }>; rows: number };
 export declare function leadVariants(variants: Variant[]): Map<string | number, Variant>;
 
-export declare function svgDocument(options: { width: number; height: number; body: string; background?: string | null; title?: string; fontFamily?: string }): string;
+export declare function svgDocument(options: { width: number; height: number; body: string; background?: string | null; title?: string; fontFamily?: string; size?: PrintSize; fontFace?: FontFace | FontFace[] }): string;
+export declare const FONT_FAMILY: string;
+export declare function printSize(options: { widthMm?: number; widthIn?: number; widthPx?: number; dpi?: number }, plotWidth: number, plotHeight: number): PrintSize;
+export declare function fontFaceRule(fontFace: FontFace | FontFace[]): string;
+export declare function setPngDpi(png: Uint8Array, dpi: number): Uint8Array;
+export declare function pngDpi(png: Uint8Array): number | null;
+export declare function pngDimensions(png: Uint8Array): { width: number; height: number };
+export declare function estimateTextWidth(text: unknown, fontSize?: number, perEm?: number): number;
+export declare function normalizeTss(tss: Array<number | TssMark> | undefined): TssMark[];
+export declare function placeLabels(labels: Array<{ x: number; y: number; width: number; text?: string }>, lineHeight?: number, gap?: number, options?: { top?: number; mergePx?: number }): Array<number | null>;
 export declare function pngSize(width: number, height: number, scale?: number): { width: number; height: number };
 export declare function serializeSvg(svg: SVGSVGElement, options?: ExportOptions): string;
-export declare function svgToPngBlob(svgText: string, width: number, height: number, scale?: number): Promise<Blob>;
+export declare function svgToPngBlob(svgText: string, width: number, height: number, scale?: number, dpi?: number): Promise<Blob>;
 export declare function downloadBlob(blob: Blob, fileName: string): void;

@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use locusplot, please cite it as below. [TBD: DOI of the archived release and the atlas paper]"
+title: "locusplot: a regional association plot for GWAS loci as a React component"
+type: software
+authors:
+  - family-names: Tsai
+    given-names: Ming-Ju
+    # orcid: "[TBD]"
+version: 0.3.0
+# date-released: "[TBD]"
+# doi: "[TBD]"
+license: MIT
+repository-code: "https://github.com/mingjutsai/locusplot"
+keywords:
+  - GWAS
+  - fine-mapping
+  - regional association plot
+  - Hi-C
+  - React
+  - SVG

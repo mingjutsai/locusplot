@@ -4,6 +4,8 @@
 usage: fetch_demo_data.py <locus id> <cell type as the site names it> <title>
 The file holds what the demo passes to <LocusPlot>: variants (with credible-set ids), genes, candidate elements of
 the cell type in the window, element-gene interactions of the genes in the window, and the top-ranked genes.
+Genes carry all their TSSs (one per transcript, from the site's gene_tss_v29.json, as the atlas defines promoters);
+each interaction starts at the TSS in contact.
 """
 import json
 import sys
@@ -36,15 +38,14 @@ for i, pos in enumerate(a["pos"]):
         v["cs"] = cs_of[pos]
     variants.append(v)
 
+tss_all = get("/public/igv/annotation/gene_tss_v29.json")   # gene -> {chrom: [TSS, ...]}
 elements, arcs = {}, []
 for g in genes:
     try:
         e = get(f"/genes/{urllib.parse.quote(g['name'])}/elements?celltype={cell}")
     except Exception:
         continue
-    tss = None
     for el in e.get("elements", []):
-        tss = el.get("tss", tss)
         if not (el["el_end"] >= a["start"] and el["el_start"] <= a["end"]):
             continue
         elements[(el["el_start"], el["el_end"])] = {"start": el["el_start"], "end": el["el_end"], "label": f"{el['class']} element of {g['name']}"}
@@ -52,8 +53,9 @@ for g in genes:
             arcs.append({"from": el.get("tss_contact", el["tss"]), "to": [el["el_start"], el["el_end"]], "weight": el.get("hic_ratio"),
                          "group": "high confidence" if el.get("confidence") == "high" else "standard",
                          "label": f"{g['name']} promoter – element", "gene": g["name"], "q": el.get("q")})
-    if tss is not None:
-        g["tss"] = [tss]
+    ts = tss_all.get(g["name"], {}).get(f"chr{a['chrom']}") or tss_all.get(g["name"], {}).get(str(a["chrom"]))
+    if ts:
+        g["tss"] = sorted(set(ts))
 
 ranked = sorted((x for x in loc["genes"] if x.get("cell") == CISLINK_CELL and x.get("rank") == 1), key=lambda x: x["cs_uid"])
 out = {

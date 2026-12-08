@@ -1,15 +1,18 @@
 // Browser test of the demo page. Start the demo first (npm run dev -- --port 5181), then:
-//   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs node test/browser/demo.test.mjs
-// PLAYWRIGHT_MODULE is only needed when Playwright is not installed in this package. SHOTS sets the screenshot folder.
+//   PLAYWRIGHT_MODULE=/path/to/node_modules/playwright/index.mjs BROWSER=firefox node test/browser/demo.test.mjs
+// PLAYWRIGHT_MODULE is only needed when Playwright is not installed in this package. BROWSER is chromium (default),
+// firefox or webkit. SHOTS sets the screenshot folder.
 import fs from "fs";
 import os from "os";
 import path from "path";
 import { ldColor } from "../../src/scale.js";
 
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+const engine = process.env.BROWSER || "chromium";
+const pw = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
+console.log(`engine: ${engine}`);
 const BASE = process.env.DEMO_URL || "http://127.0.0.1:5181";
 const out = process.env.SHOTS || os.tmpdir();
-const b = await chromium.launch();
+const b = await (pw[engine] || pw.default[engine]).launch();
 const p = await b.newPage({ viewport: { width: 1100, height: 1000 }, acceptDownloads: true });
 const errs = []; p.on("pageerror", (e) => errs.push(e.message.slice(0, 200))); p.on("console", (m) => m.type() === "error" && errs.push(m.text().slice(0, 200)));
 let failed = 0;
@@ -39,7 +42,7 @@ for (const locus of ["eBMD_L0356", "Ap-LM_L0225", "Ap-LM_L0363"]) {
     await open(`locus=${locus}`); const s = await stats(), d = data(locus);
     ok(`${locus}: all variants, sets, tracks and genes drawn`, s.assoc === d.variants.length && s.setLegend === Math.min(8, d.credibleSets.length) && s.tracks.length === 3 && s.genes === d.genes.length,
         `variants ${s.assoc}, set markers ${s.setMarkers}, sets in legend ${s.setLegend}, arcs ${s.arcs}, genes ${s.genes}`);
-    await p.screenshot({ path: `${out}/${locus}.png`, fullPage: true });
+    await p.screenshot({ path: `${out}/${engine}_${locus}.png`, fullPage: true });
 }
 
 // ---- association, fine-mapping and genes (as in 0.1.0)
@@ -111,12 +114,13 @@ await p.mouse.click(toggle2.x + toggle2.width / 2, toggle2.y + toggle2.height / 
 ok("expanding it again restores it", (await stats()).arcs === d.interactions.length);
 await p.click("button[aria-label='Zoom in']"); await p.waitForTimeout(250); const z = await stats();
 ok("tracks follow zoom", z.arcs <= d.interactions.length && z.intervals.elements <= d.elements.length && widthOf(z.region) < widthOf(f.region), `arcs ${z.arcs}, elements ${z.intervals.elements}`);
-await p.screenshot({ path: `${out}/eBMD_zoomed_tracks.png`, fullPage: true });
+await p.screenshot({ path: `${out}/${engine}_eBMD_zoomed_tracks.png`, fullPage: true });
 
 // ---- genes
 await open("locus=eBMD_L0356");
 ok("top-ranked genes are emphasised", JSON.stringify(f.emphasised.sort()) === JSON.stringify([...d.topGenes].sort()), f.emphasised.join(", "));
-ok("TSS markers drawn", f.tss === d.genes.filter((g) => g.tss).length && f.tss > 0, f.tss);
+const tssMarks = d.genes.filter((g) => g.end >= d.start && g.start <= d.end).reduce((s, g) => s + new Set(g.tss || []).size, 0);
+ok("TSS markers drawn (one per TSS)", f.tss === tssMarks && f.tss > 0, `${f.tss} of ${tssMarks}`);
 const gb = await p.locator('[data-layer="genes"] > g[data-gene="RSPO3"] [data-hit]').boundingBox();
 await p.mouse.click(gb.x + gb.width / 2, gb.y + gb.height / 2); await p.waitForTimeout(200);
 ok("gene click reaches the host", (await picked()) === "Selected: gene RSPO3", await picked());
@@ -147,7 +151,7 @@ ok("SVG export leaves out hit areas, toggles and screen styles", exp.skipped ===
 ok("PNG export has the requested size and is not blank", exp.png.type === "image/png" && exp.png.w === exp.size.width * 2 && exp.png.h === exp.size.height * 2 && exp.png1.w === exp.size.width && exp.png.ink > 200, `${exp.png.w} x ${exp.png.h}, ${exp.png.bytes} bytes, ${exp.png.ink} sampled inked pixels`);
 for (const [label, ext] of [["Save as SVG", "svg"], ["Save as PNG", "png"]]) {
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`button[aria-label='${label}']`)]);
-    const file = path.join(out, `export_eBMD_L0356.${ext}`); await dl.saveAs(file);
+    const file = path.join(out, `${engine}_export_eBMD_L0356.${ext}`); await dl.saveAs(file);
     ok(`${ext.toUpperCase()} button downloads a file named after fileName`, dl.suggestedFilename() === `eBMD_L0356.${ext}` && fs.statSync(file).size > 10000, `${dl.suggestedFilename()}, ${fs.statSync(file).size} bytes`);
 }
 

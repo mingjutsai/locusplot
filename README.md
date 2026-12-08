@@ -2,11 +2,13 @@
 
 A regional association plot for GWAS loci, as a React component. Association statistics, fine-mapping results,
 annotation tracks supplied by the host page and genes are drawn as SVG on one shared axis. The plot can be saved as
-SVG or PNG. The package has no runtime dependencies besides React and never fetches data itself.
+print-ready SVG or PNG (size in mm, resolution in dpi, embedded fonts), and the same drawing can be rendered in Node
+without a browser, from a script or the command line, for figures. The component has no runtime dependencies besides
+React and never fetches data itself.
 
 ![Heel bone mineral density at the RSPO3 locus, with credible sets, candidate elements and cis-regulatory interactions in osteoblasts](docs/example.png)
 
-Status: 0.2.0, not yet published to npm. It draws the locus pages of the
+Status: 0.3.0, not yet published to npm. It draws the locus pages of the
 [MSK 3D Epigenome Atlas](https://3dgenome.hsl.harvard.edu).
 
 ## What it draws
@@ -17,8 +19,12 @@ Status: 0.2.0, not yet published to npm. It draws the locus pages of the
 | Fine-mapping | posterior inclusion probability (PIP) of the variants that have one; omitted when none do |
 | Credible sets | variants that carry a set id get the marker shape of their set in both panels, with a legend; optional labels on the lead variant of each set |
 | Interval tracks | any number of tracks of intervals (candidate elements, chromatin states, credible-set spans), coloured by group, optionally packed into rows |
-| Arc tracks | any number of tracks of arcs between two anchors (chromatin interactions, loops), line weight from a number, colour from a group |
-| Genes | gene bodies, exons, strand, names, optional transcription start sites; chosen genes can be emphasised; rows are packed so that names do not overlap |
+| Arc tracks | any number of tracks of arcs between two anchors (chromatin interactions, loops), line weight from a number, colour from a group, optional labels at the apex |
+| Marker tracks | single positions (a fine-mapped variant, a CRISPR target) as marker shapes with labels |
+| Genes | gene bodies, exons, strand, names, transcription start sites (one emphasised and labelled, e.g. the TSS in contact); chosen genes can be emphasised; rows are packed so that names do not overlap |
+
+For figures the association panel, the fine-mapping panel and the legends can be left out, the gene rows limited, all
+fonts scaled, and a title and a panel letter added (see [Figures](#figures)).
 
 Interaction: drag to pan, ctrl or cmd + wheel to zoom (plain scrolling moves the page), double-click to zoom in,
 buttons to zoom and reset, hover for details, click a variant, gene, interval or arc. With the keyboard, when the
@@ -30,8 +36,10 @@ plot has focus: arrow keys pan, `+` and `-` zoom, `0` shows the whole locus. Eac
 npm install locusplot      # [TBD: not published yet; until then build from this repository]
 ```
 
-React 18 or later is a peer dependency. The package ships an ES module, a CommonJS build and TypeScript
-declarations (`index.d.ts`).
+React 18 or later is a peer dependency (React DOM too, for static rendering). The package ships the component as
+one ES module and one CommonJS file, static rendering for Node (`locusplot/static`), a command-line tool
+(`locusplot render`) and TypeScript declarations (`index.d.ts`, `static.d.ts`). PNG output in Node uses the optional
+dependency [`@resvg/resvg-js`](https://github.com/yisibl/resvg-js) (MPL-2.0); the component itself does not need it.
 
 ## Quick start
 
@@ -81,8 +89,18 @@ interpret the coordinate convention, so give all inputs in the same one.
 | `width` | number | container width | fixed width in pixels; without it the plot follows its container |
 | `exportButtons` | boolean | `false` | show "SVG" and "PNG" buttons next to the zoom buttons |
 | `fileName` | string | `"locusplot"` | name of the downloaded files, without extension |
+| `exportOptions` | object | | options of those buttons, e.g. `{ widthMm: 170, dpi: 300 }` (see [Saving the plot](#saving-the-plot)) |
 | `renderTooltip` | function | built in | returns the tooltip content for a variant |
 | `className`, `style` | | | passed to the outer element |
+| `title` | string | | title above the plot |
+| `panelLabel` | string | | panel letter at the top left, for figure assembly |
+| `fontScale` | number | 1 | multiplies every font size (0.8 for a small panel, 1.3 for slides) |
+| `showAssociation` | boolean | `true` | `false` leaves out the association panel; the x axis then goes under the genes |
+| `showLegend` | boolean | `true` | `false` leaves out the r² and credible-set legends |
+| `showAxis` | boolean | `true` | `false` leaves out the x axis |
+| `compact` | boolean | `false` | association panel 150 px high, no fine-mapping panel unless `showPip`, at most two rows of genes |
+| `maxGeneRows` | number | all | genes beyond this many rows are left out, with a note "+n more genes not shown" |
+| `interactive` | boolean | `true` | `false` draws only: no event handlers, hit areas, buttons or inline styles (what static rendering uses) |
 
 ### Variants
 
@@ -97,13 +115,17 @@ passed to `renderTooltip` and `onVariantClick`.
 ### Genes
 
 ```ts
-{ name: string, start: number, end: number, strand?: "+" | "-", exons?: [number, number][], tss?: number[] }
+{ name: string, start: number, end: number, strand?: "+" | "-", exons?: [number, number][],
+  tss?: (number | { pos: number, label?: string, emphasis?: boolean, color?: string })[] }
 ```
+
+A TSS with `emphasis` is drawn taller, thicker and in the emphasis colour; its `label` is written above it. Labels
+that would overlap are left out, and a text repeated on several TSSs of a gene is written once.
 
 ### Tracks
 
-Both track types take `title`, and optionally `id` (key of the collapse state), `height`, `collapsed`, `color`,
-`colors` (colour of each group), `onClick(item)` and `renderTooltip(item)`.
+All track types take `title` (may be empty), and optionally `id` (key of the collapse state), `height`,
+`collapsed`, `color`, `colors` (colour of each group), `onClick(item)` and `renderTooltip(item)`.
 
 Interval track:
 
@@ -117,34 +139,114 @@ partitions such as chromatin states (give each state a colour through `group` an
 Arc track:
 
 ```ts
-{ type: "arcs", title, arcs: [{ from, to, label?, weight?, group?, color? }], weightDomain?: [number, number] }
+{ type: "arcs", title, arcs: [{ from, to, label?, text?, weight?, group?, color? }], weightDomain?: [number, number],
+  showLabels?: boolean, legend?: boolean, legendLabel?: string, opacity?: number, lineWidth?: number }
 ```
 
 `from` and `to` are positions or `[start, end]` pairs; an arc joins the midpoints. `weight` is mapped to line
-opacity and width over the range of the track's weights, or over `weightDomain`. Groups get a legend on the title
-row. Arcs are half ellipses whose height grows with their length up to the track height.
+opacity and width over the range of the track's weights, or over `weightDomain` (`opacity` and `lineWidth` fix
+them instead). Groups get a legend on the title row (`legend: true` forces it; `legendLabel` names a track without
+groups). Arcs are half ellipses whose height grows with their length up to the track height. With `showLabels`,
+each arc's `text` is written at its apex in the arc's colour; labels are moved up where they would overlap, left out
+when there is no room, and a text repeated on arcs that end close together (arcs of one bin pair) is written once.
+`label` is the tooltip title. To compare cell types in one panel, put their arcs in one track with the cell type as
+`group`; for separate panels use one track per cell type.
+
+Marker track:
+
+```ts
+{ type: "markers", title, markers: [{ pos, label?, shape?, color?, size? }], shape?: string, size?: number }
+```
+
+`shape` is one of `SET_SHAPES` or `"circle"` (default `"square"`); the label is written under the marker.
 
 ## Saving the plot
 
-With `exportButtons` the toolbar offers SVG and PNG downloads. From code, use a ref:
+With `exportButtons` the toolbar offers SVG and PNG downloads (with `exportOptions`, if given). From code, use a ref:
 
 ```jsx
 const plot = useRef(null);
 <LocusPlot ref={plot} /* ... */ />
 
-plot.current.toSVG();                         // string: a stand-alone SVG document of the current view
-await plot.current.toPNG({ scale: 3 });       // Blob: PNG, three times the on-screen size (default 2)
-await plot.current.download("png", "my_locus", { scale: 2 });
-plot.current.getSize();                       // { width, height } in pixels
+plot.current.toSVG();                                   // stand-alone SVG document of the current view, plot pixels
+plot.current.toSVG({ widthMm: 170 });                   // the same, 170 mm wide (width/height in mm, viewBox in pixels)
+await plot.current.toPNG({ widthMm: 85, dpi: 300 });    // Blob: 1004 pixels wide, 300 dpi written into the file
+await plot.current.toPNG({ dpi: 600 });                 // the plot's own size in inches (96 px per inch) at 600 dpi
+await plot.current.toPNG({ scale: 3 });                 // three times the on-screen size, no resolution stored
+plot.current.toSVG({ background: null });               // transparent
+plot.current.toSVG({ fontFace: { family: "Liberation Sans", src: "data:font/ttf;base64,..." } });   // embedded font
+await plot.current.download("png", "my_locus", { widthMm: 170, dpi: 300 });
+plot.current.getSize();                                 // { width, height } in plot pixels
+plot.current.printSize({ widthMm: 170, dpi: 300 });     // { widthMm, heightMm, widthPx, heightPx, scale, ... }
 ```
 
 The SVG uses presentation attributes only, sets a font family with generic fallbacks on the root element and has a
-white background (`{ background: null }` for a transparent file). It holds every variant, track and gene of the
-current view; hover marks, hit areas and the collapse toggles are left out. The PNG is rendered from that SVG in
-the browser. Fonts are not embedded: text is drawn with the viewer's Arial, Helvetica or default sans-serif font.
+white background unless `background: null`. It holds every variant, track and gene of the current view; hover
+marks, hit areas, the collapse toggles and the ring of the selected variant are left out (`includeSelection: true`
+keeps the ring). Without `fontFace`, text is drawn with the viewer's Arial, Helvetica or default sans-serif font,
+so a file can look different on another machine; with `fontFace` the font is embedded (`@font-face` with a data URL;
+several faces, e.g. regular, bold and italic, as an array), and the file looks the same everywhere that renders
+SVG fonts (browsers, Inkscape; Illustrator may substitute). Converting text to paths is not implemented. The PNG is
+rendered from that SVG in the browser and, with `dpi` or a print width, carries the resolution in its `pHYs` chunk.
 
-The helpers are exported too: `serializeSvg(svgElement)`, `svgToPngBlob(svgText, width, height, scale)`,
-`svgDocument(...)`, `pngSize(...)`, `downloadBlob(blob, fileName)`.
+Helpers: `serializeSvg(svgElement, options)`, `svgToPngBlob(svgText, width, height, scale, dpi)`,
+`svgDocument(...)`, `printSize(options, width, height)`, `setPngDpi(bytes, dpi)`, `pngDpi(bytes)`,
+`pngDimensions(bytes)`, `fontFaceRule(fontFace)`, `pngSize(...)`, `downloadBlob(blob, fileName)`.
+
+## Static rendering (Node) and the command line
+
+The same component draws the plot in Node with `interactive={false}`; nothing is measured (text widths are
+estimated from the number of characters), so a given input always gives the same file, and it matches the browser
+export of the same props element by element (checked by `test/browser/features.test.mjs`).
+
+```js
+import { renderSvg, renderPng } from "locusplot/static";
+
+const props = { chrom: "15", start: 98.4e6, end: 99.2e6, variants: [], showAssociation: false, width: 640, /* ... */ };
+const { svg, width, height, size } = renderSvg(props, { widthMm: 85 });          // string, 85 mm wide
+const { png } = await renderPng(props, { widthMm: 85, dpi: 300,                 // Uint8Array, 1004 px wide, 300 dpi
+    fontFiles: ["LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "LiberationSans-Italic.ttf"],
+    defaultFontFamily: "Liberation Sans" });
+```
+
+`renderPng` needs `@resvg/resvg-js`. It does not read fonts embedded in the SVG: give the font files and the family
+to use for the plot's Arial/Helvetica/sans-serif text; without them system fonts are used and the PNG depends on
+the machine.
+
+Command line (the spec is the props as JSON):
+
+```bash
+npx locusplot render spec.json -o panel.svg --png panel.png --width-mm 85 --dpi 300 \
+    --font LiberationSans-Regular.ttf --font LiberationSans-Bold.ttf --font LiberationSans-Italic.ttf
+```
+
+`--font` (repeatable) embeds the files in the SVG and uses them for the PNG; the family name is read from the font
+file. `--transparent` leaves out the background, `--width-in` gives the width in inches, `--title` sets the
+document title. Python figure scripts can write the spec and call the command.
+
+## Figures
+
+`examples/fig6c.mjs` draws a panel in the style of Fig. 6c of the MSK 3D Epigenome Atlas manuscript from the demo
+data: the interactions of candidate elements with the promoters of IGF1R in myoblasts, high-confidence ones
+labelled with their observed/expected ratio, the lead fine-mapped variant as a marker and the TSSs in contact
+emphasised; no association panel, at most two rows of genes, a panel letter and a title.
+
+```bash
+npm run build && node examples/fig6c.mjs          # docs/figure_panel.svg (85 mm) and docs/figure_panel.png (300 dpi)
+```
+
+![A figure panel drawn in Node](docs/figure_panel.png)
+
+Recipes:
+- a panel of a multi-panel figure: `width` in plot pixels for the layout, `widthMm` for the print size, `fontScale`
+  so that text is 6–8 pt at the final size (12 px fonts at 640 px for 85 mm are about 4.5 pt, so use 1.4–1.6),
+  `panelLabel`, `showLegend: false` when the legend is drawn once elsewhere;
+- interactions of several cell types: one arc track with `group` = cell type and `colors`, or one track per cell type;
+- the gene a variant is linked to: `highlightGenes`, and its TSS in contact as `{ pos, emphasis: true, label }`;
+- a small association panel: `compact`.
+
+The layout is deterministic: no random ids, genes and intervals are ordered by position (ties by name or id), and
+labels are placed by fixed rules.
 
 ## Other exports
 
@@ -164,9 +266,9 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 [toolbar widgets](https://github.com/statgen/locuszoom/blob/develop/esm/components/toolbar/widgets.js),
 [npm](https://www.npmjs.com/package/locuszoom)).
 
-| | LocusZoom.js 0.14.0 | locusplot 0.2.0 |
+| | LocusZoom.js 0.14.0 | locusplot 0.3.0 |
 |---|---|---|
-| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.2.0, not yet on npm |
+| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.0, not yet on npm |
 | Runtime dependencies | d3 5, `@hapi/topo`, `gwas-credible-sets`, `just-clone`, `tabix-reader` | none (React as a peer dependency) |
 | Integration | plugin configured by a layout object; draws into a DOM node | React component configured by props |
 | Where data come from | data adapters that fetch from web services (association, LD, genes, recombination, GWAS Catalog) or Tabix files; custom adapters can be written | the host passes arrays; the component makes no requests |
@@ -174,16 +276,17 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 | Fine-mapping | extension that computes credible sets from the association statistics and marks their members | draws PIPs and set membership computed elsewhere, as a panel on the same axis; does not compute them |
 | Genes | yes; a filtered layout and gnomAD constraint in the tooltip | yes; emphasis, TSS marks, click callback; no filtering |
 | Interval tracks | yes (extensions for interval and enrichment tracks) | yes |
-| Arcs | yes (chromatin co-accessibility layer) | yes |
+| Arcs | yes (chromatin co-accessibility layer) | yes, with labels at the apex |
 | Recombination rate | yes | no |
 | Several studies stacked; panels moved and removed by the user | yes | no: one association panel |
 | PheWAS layout, forest track, aggregation tests, GWAS Catalog annotations | yes | no |
 | Changing the LD reference variant or population in the plot | yes ("Make LD Reference", population selector) | no: r² values are given by the host |
 | Filter fields and display options in the toolbar | yes | no |
-| Save as SVG and PNG | yes | yes |
+| Save as SVG and PNG | yes | yes; print size in mm, dpi stored in the PNG, embedded fonts, transparent background |
+| Rendering without a browser (Node, command line) | not found in the package | yes (`locusplot/static`, `locusplot render`) |
 | Keyboard control | none found in the toolbar code | arrow keys, `+`, `-`, `0`; buttons with accessible names |
 | TypeScript declarations | none in the package | yes |
-| Size | not measured here | 34 kB ES module, 11 kB gzipped |
+| Size | not measured here | 43 kB ES module, 14 kB gzipped (component); static rendering is a separate entry |
 
 In short: use LocusZoom.js when the plot should fetch and combine data itself, compare studies, or needs any of
 the analyses above. locusplot fits a site that already holds the data and wants one dependable figure per locus.
@@ -191,16 +294,20 @@ the analyses above. locusplot fits a site that already holds the data and wants 
 ## Limits
 
 - One association panel and one fine-mapping panel; no stacked studies, no recombination track.
-- Everything is SVG. The browser test draws 20,000 variants in about 0.7 s on a workstation (first render) and
-  re-renders a zoom in about 0.3 s; far larger loci would need canvas rendering, which is not implemented.
-- Exported files do not embed fonts.
+- Everything is SVG. On a shared workstation under load, 20,000 variants take 0.7–1.4 s to draw first in Chromium
+  and 0.8 s in Firefox, and a zoom 0.4–0.6 s; far larger loci would need canvas rendering, which is not implemented.
+- Text widths are estimated, not measured (so that layouts are the same everywhere). Fonts much wider than Arial
+  can make labels a little longer than the space reserved for them.
+- Text is not converted to paths; embed the font instead.
 - Touch gestures other than dragging (pinch to zoom) are not implemented.
-- The automated browser test runs in Chromium only.
+- WebKit (Safari's engine) has not been tested; see below.
 
 ## Browser support
 
 The component uses pointer events, `ResizeObserver`, SVG `paint-order` and, for PNG export, canvas and `Blob` URLs.
-These are available in current Chrome, Edge, Firefox and Safari. Firefox and Safari have not been tested.
+These are available in current Chrome, Edge, Firefox and Safari. The browser tests pass in Chromium 130 and
+Firefox 131 (Playwright 1.48). WebKit could not be run on the test machine (its system libraries are missing and
+installing them needs administrator rights), so Safari is untested.
 
 ## Develop
 
@@ -208,27 +315,34 @@ Node 20 or later.
 
 ```bash
 npm install
-npm test                 # unit tests (scales, geometry, export document)
-npm run dev              # demo page with three loci
-npm run build            # dist/locusplot.js and dist/locusplot.cjs
+npm test                 # unit tests (scales, geometry, export and print helpers, static rendering)
+npm run dev              # demo page with three loci (?figure=1 for the figure panel, ?fontScale=1.5)
+npm run build            # dist/locusplot.{js,cjs} (component) and dist/static.{js,cjs} (Node)
 npm run dev -- --port 5181 &
-npm run test:browser     # needs Playwright; set PLAYWRIGHT_MODULE when it is installed elsewhere
+npm run test:browser     # needs Playwright; set PLAYWRIGHT_MODULE when it is installed elsewhere, BROWSER=firefox
+node test/browser/features.test.mjs   # print export, figure options, static rendering against the browser export
 ```
 
-The browser test drives the demo page: every variant, set marker, interval, arc and gene is drawn; colours follow
-r²; zoom, pan, keyboard, tooltips, clicks, collapsing; the exported SVG is parsed and its elements counted; the PNG
-is decoded and its size checked; 20,000 synthetic variants are timed.
+The browser tests drive the demo page: every variant, set marker, interval, arc and gene is drawn; colours follow
+r²; zoom, pan, keyboard, tooltips, clicks, collapsing; the exported SVG is parsed and its elements counted; PNGs are
+decoded and their size and stored resolution checked; arc labels do not overlap; the static rendering in Node of the
+same props equals the browser export element by element; 20,000 synthetic variants are timed.
 
 ## Data in the demo
 
 `demo/data/` holds three fine-mapped loci fetched from the public API of the MSK 3D Epigenome Atlas with
 `scripts/fetch_demo_data.py` (heel bone mineral density at RSPO3 in osteoblasts; appendicular lean mass at IGF1R in
 myoblasts and at GDF5 in mesenchymal stem cells; GRCh38): association statistics, credible sets, protein-coding
-genes from GENCODE v29, candidate elements and element–gene interactions from Hi-C.
+genes from GENCODE v29 with the TSS of every transcript, candidate elements and element–gene interactions from Hi-C
+(each starting at the TSS in contact). Refreshed on 8 December 2026.
 
 ## Cite
 
-[TBD: DOI of the archived release and the atlas paper]
+See [CITATION.cff](CITATION.cff). [TBD: DOI of the archived release and the atlas paper]
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
