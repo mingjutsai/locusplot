@@ -1,29 +1,62 @@
 {
   "name": "locusplot",
-  "version": "0.1.0",
-  "description": "Regional association plot for GWAS loci as a React component: association, fine-mapping and gene panels on one axis, with no runtime dependencies.",
+  "version": "0.2.0",
+  "description": "Regional association plot for GWAS loci as a React component: association, fine-mapping, annotation tracks (intervals and arcs) and genes on one axis, with SVG and PNG export and no runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "author": "Ming-Ju Tsai",
-  "repository": { "type": "git", "url": "git+https://github.com/mingjutsai/locusplot.git" },
-  "keywords": ["gwas", "regional-plot", "locus", "fine-mapping", "linkage-disequilibrium", "react", "svg"],
-  "files": ["dist", "README.md", "LICENSE"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mingjutsai/locusplot.git"
+  },
+  "keywords": [
+    "credible-set",
+    "fine-mapping",
+    "gwas",
+    "hi-c",
+    "linkage-disequilibrium",
+    "locus",
+    "react",
+    "regional-plot",
+    "svg",
+    "svg-export"
+  ],
+  "files": [
+    "dist",
+    "index.d.ts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
   "main": "./dist/locusplot.cjs",
   "module": "./dist/locusplot.js",
-  "exports": { ".": { "import": "./dist/locusplot.js", "require": "./dist/locusplot.cjs" } },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./dist/locusplot.js",
+      "require": "./dist/locusplot.cjs"
+    }
+  },
   "sideEffects": false,
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite demo",
     "build": "vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:browser": "node test/browser/demo.test.mjs"
   },
-  "peerDependencies": { "react": ">=18", "react-dom": ">=18" },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^7.3.8",
     "vitest": "^4.1.12"
-  }
+  },
+  "types": "./index.d.ts"
 }
