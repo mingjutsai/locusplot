@@ -123,6 +123,12 @@ export interface ArcTrack extends TrackBase<Arc> {
     weightDomain?: [number, number];
     /** draw each arc's `text` at its apex; labels that do not fit are left out, repeated close labels drawn once */
     showLabels?: boolean;
+    /** move labels so that they cross no arc stroke as well as no other label (default true; false: avoid labels only) */
+    labelAvoidArcs?: boolean;
+    /** a label that finds no clear place: "drop" leaves it out (default), "keep" draws it at its first position */
+    labelFallback?: "drop" | "keep";
+    /** thin line from a label that was moved away to the apex of its arc (default true) */
+    labelLeaders?: boolean;
     /** always show the legend (groups, or `legendLabel` for a track without groups) */
     legend?: boolean;
     legendLabel?: string;
@@ -288,6 +294,13 @@ export declare function pngDimensions(png: Uint8Array): { width: number; height:
 export declare function estimateTextWidth(text: unknown, fontSize?: number, perEm?: number): number;
 export declare function normalizeTss(tss: Array<number | TssMark> | undefined): TssMark[];
 export declare function placeLabels(labels: Array<{ x: number; y: number; width: number; text?: string }>, lineHeight?: number, gap?: number, options?: { top?: number; mergePx?: number }): Array<number | null>;
+export interface ArcBox { cx: number; rx: number; ry: number; base: number }
+export declare function arcSpanOver(arc: ArcBox, x1: number, x2: number): [number, number] | null;
+export declare function arcCrossesBox(arc: ArcBox, box: { x1: number; x2: number; y1: number; y2: number }, pad?: number): boolean;
+export declare function placeArcLabels(labels: Array<{ x: number; apexY: number; width: number; text?: string }>, arcs: ArcBox[], options?: {
+    lineHeight?: number; fontSize?: number; gap?: number; top?: number; mergePx?: number; step?: number; pad?: number;
+    shifts?: number[]; fallback?: "drop" | "keep"; leaderAfter?: number;
+}): Array<{ x: number; y: number; leader: boolean } | null>;
 export declare function pngSize(width: number, height: number, scale?: number): { width: number; height: number };
 export declare function serializeSvg(svg: SVGSVGElement, options?: ExportOptions): string;
 export declare function svgToPngBlob(svgText: string, width: number, height: number, scale?: number, dpi?: number): Promise<Blob>;
