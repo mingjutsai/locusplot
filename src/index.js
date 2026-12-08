@@ -4,7 +4,7 @@ export {
     clampRegion, formatMb, ldColor, linear, packGenes, ticks, zoomRegion,
 } from "./scale.js";
 export {
-    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcSpanOver, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels,
+    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcHeightLimit, arcSpanOver, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels,
     placeLabels, setShapes, weightScale,
 } from "./geometry.js";
 export {

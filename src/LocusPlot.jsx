@@ -3,7 +3,7 @@ import {
     DEFAULT_LD_BREAKS, DEFAULT_LD_COLORS, NO_LD_COLOR, REF_COLOR,
     clampRegion, formatMb, ldColor, linear, packGenes, ticks, zoomRegion,
 } from "./scale.js";
-import { anchorMid, arcGeometry, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, setShapes, weightScale } from "./geometry.js";
+import { anchorMid, arcGeometry, arcHeightLimit, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, setShapes, weightScale } from "./geometry.js";
 import { downloadBlob, printSize, serializeSvg, svgToPngBlob } from "./export.js";
 
 // Regional association plot of one GWAS locus, drawn as SVG.
@@ -370,7 +370,9 @@ const LocusPlot = forwardRef(function LocusPlot({
         const legendGroups = groups.length > 1 || (t.colors && groups.length) || (t.legend && groups.length) ? groups : [];
         const single = t.legend && !groups.length && t.legendLabel ? [t.legendLabel] : [];
         const strokeOf = (a) => a.color || (has(a.group) ? groupColor(a.group) : t.color || ARC_COLORS[0]);
-        const geoms = items.map((a) => arcGeometry(x(anchorMid(a.from)), x(anchorMid(a.to)), base, contentH - 4));
+        // t.maxArcHeight caps the arcs (fraction of the track height up to 1, pixels above 1); long arcs are flattened
+        const arcRoom = arcHeightLimit(contentH - 4, t.maxArcHeight);
+        const geoms = items.map((a) => arcGeometry(x(anchorMid(a.from)), x(anchorMid(a.to)), base, arcRoom));
         // labels at the apex of each arc (t.showLabels; text from a.text). By default (t.labelAvoidArcs !== false) a label
         // is moved up, and if needed sideways, until it crosses neither another label nor any arc of the track;
         // t.labelFallback = "keep" keeps a label that finds no clear place instead of leaving it out, and a label that

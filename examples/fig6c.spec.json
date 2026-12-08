@@ -18,6 +18,7 @@
    "height": 90,
    "showLabels": true,
    "legend": true,
+   "maxArcHeight": 0.6,
    "colors": {
     "high confidence": "#b2182b",
     "standard": "#2166ac"
