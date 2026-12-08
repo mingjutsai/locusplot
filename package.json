@@ -1,6 +1,6 @@
 {
   "name": "locusplot",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Regional association plot for GWAS loci as a React component: association, fine-mapping, annotation tracks (intervals, markers and arcs) and genes on one axis, with print-ready SVG and PNG export, static rendering in Node for figures, and no runtime dependencies.",
   "type": "module",
   "license": "MIT",

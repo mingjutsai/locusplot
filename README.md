@@ -140,15 +140,20 @@ Arc track:
 
 ```ts
 { type: "arcs", title, arcs: [{ from, to, label?, text?, weight?, group?, color? }], weightDomain?: [number, number],
-  showLabels?: boolean, legend?: boolean, legendLabel?: string, opacity?: number, lineWidth?: number }
+  showLabels?: boolean, labelAvoidArcs?: boolean, labelFallback?: "drop" | "keep", labelLeaders?: boolean,
+  legend?: boolean, legendLabel?: string, opacity?: number, lineWidth?: number }
 ```
 
 `from` and `to` are positions or `[start, end]` pairs; an arc joins the midpoints. `weight` is mapped to line
 opacity and width over the range of the track's weights, or over `weightDomain` (`opacity` and `lineWidth` fix
 them instead). Groups get a legend on the title row (`legend: true` forces it; `legendLabel` names a track without
 groups). Arcs are half ellipses whose height grows with their length up to the track height. With `showLabels`,
-each arc's `text` is written at its apex in the arc's colour; labels are moved up where they would overlap, left out
-when there is no room, and a text repeated on arcs that end close together (arcs of one bin pair) is written once.
+each arc's `text` is written at its apex in the arc's colour. A label is moved up, and if needed sideways, until it
+crosses neither another label nor the stroke of any arc of the track (a label may sit inside a larger arc, under its
+curve); a label that ends away from its arc gets a thin leader line to the apex (`labelLeaders: false` turns these
+off). A label with no clear place is left out (`labelFallback: "keep"` draws it at its first position instead), and a
+text repeated on arcs that end close together (arcs of one bin pair) is written once. `labelAvoidArcs: false` restores
+the 0.3.0 rule (labels avoid only other labels).
 `label` is the tooltip title. To compare cell types in one panel, put their arcs in one track with the cell type as
 `group`; for separate panels use one track per cell type.
 
