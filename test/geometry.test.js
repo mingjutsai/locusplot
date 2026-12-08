@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SET_SHAPES, anchorMid, arcGeometry, leadVariants, markerPath, packIntervals, setShapes, weightScale } from "../src/geometry.js";
+import {
+    SET_SHAPES, anchorMid, arcGeometry, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
+} from "../src/geometry.js";
 
 describe("arcGeometry", () => {
     it("joins the two anchors on the baseline", () => {
@@ -85,5 +87,51 @@ describe("credible-set markers", () => {
         expect([...lead.keys()]).toEqual([1, 2]);
         expect(lead.get(1).id).toBe("b");
         expect(lead.get(2).id).toBe("d");
+    });
+});
+
+describe("estimateTextWidth", () => {
+    it("grows with the text and the font size", () => {
+        expect(estimateTextWidth("ABCD", 10)).toBeCloseTo(22);
+        expect(estimateTextWidth("ABCD", 20)).toBeCloseTo(44);
+        expect(estimateTextWidth(undefined, 10)).toBe(0);
+    });
+});
+
+describe("normalizeTss", () => {
+    it("takes numbers and objects, sorts and drops duplicates, keeping the emphasised one", () => {
+        expect(normalizeTss([300, { pos: 100, label: "a" }, 300, { pos: 300, emphasis: true }, { pos: "x" }])).toEqual([
+            { pos: 100, label: "a" }, { pos: 300, emphasis: true },
+        ]);
+        expect(normalizeTss(undefined)).toEqual([]);
+    });
+});
+
+describe("placeLabels", () => {
+    it("keeps labels that do not collide where they are", () => {
+        expect(placeLabels([{ x: 0, y: 50, width: 20 }, { x: 100, y: 50, width: 20 }], 10)).toEqual([50, 50]);
+    });
+    it("moves a colliding label up by one line", () => {
+        expect(placeLabels([{ x: 0, y: 50, width: 40 }, { x: 10, y: 48, width: 40 }], 10)).toEqual([50, 38]);
+    });
+    it("leaves out a label that would rise above the top", () => {
+        expect(placeLabels([{ x: 0, y: 50, width: 40 }, { x: 10, y: 48, width: 40 }], 10, 4, { top: 45 })).toEqual([50, null]);
+    });
+    it("draws a repeated text once when the copies are close", () => {
+        const l = [{ x: 0, y: 50, width: 40, text: "3.2×" }, { x: 4, y: 50, width: 40, text: "3.2×" }, { x: 200, y: 50, width: 40, text: "3.2×" }];
+        expect(placeLabels(l, 10)).toEqual([50, null, 50]);
+    });
+    it("does not depend on the input order", () => {
+        const l = [{ x: 0, y: 50, width: 40 }, { x: 10, y: 50, width: 40 }, { x: 20, y: 40, width: 40 }];
+        const a = placeLabels(l, 10), b = placeLabels([l[2], l[0], l[1]], 10);
+        expect([b[1], b[2], b[0]]).toEqual(a);
+    });
+});
+
+describe("packIntervals ties", () => {
+    it("gives the same rows whatever the input order", () => {
+        const items = [{ start: 0, end: 10, id: "b" }, { start: 0, end: 10, id: "a" }, { start: 5, end: 20, id: "c" }];
+        const rows = (xs) => Object.fromEntries(packIntervals(xs).items.map((i) => [i.id, i.row]));
+        expect(rows(items)).toEqual(rows([...items].reverse()));
     });
 });

@@ -1,0 +1,740 @@
+{
+ "chrom": "15",
+ "start": 98365455,
+ "end": 99163057,
+ "build": "GRCh38",
+ "width": 640,
+ "variants": [],
+ "showAssociation": false,
+ "showPip": false,
+ "maxGeneRows": 2,
+ "panelLabel": "c",
+ "title": "IGF1R: interactions of candidate elements with its promoters (Myoblast)",
+ "tracks": [
+  {
+   "type": "arcs",
+   "id": "fig-arcs",
+   "title": "",
+   "height": 90,
+   "showLabels": true,
+   "legend": true,
+   "colors": {
+    "high confidence": "#b2182b",
+    "standard": "#2166ac"
+   },
+   "arcs": [
+    {
+     "from": 98648539,
+     "to": [
+      98442512,
+      98442773
+     ],
+     "weight": 6.041,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 2.146e-16,
+     "text": "6.04× expected"
+    },
+    {
+     "from": 98648539,
+     "to": [
+      98443020,
+      98443164
+     ],
+     "weight": 6.041,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 2.146e-16,
+     "text": "6.04× expected"
+    },
+    {
+     "from": 98649582,
+     "to": [
+      98851049,
+      98851149
+     ],
+     "weight": 5.905,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 6.926e-15,
+     "text": "5.91× expected"
+    },
+    {
+     "from": 98649582,
+     "to": [
+      98852305,
+      98852788
+     ],
+     "weight": 5.905,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 6.926e-15,
+     "text": "5.91× expected"
+    },
+    {
+     "from": 98649582,
+     "to": [
+      98853243,
+      98853485
+     ],
+     "weight": 5.905,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 6.926e-15,
+     "text": "5.91× expected"
+    },
+    {
+     "from": 98648539,
+     "to": [
+      98518978,
+      98519399
+     ],
+     "weight": 4.559,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 1.132e-13,
+     "text": "4.56× expected"
+    },
+    {
+     "from": 98734712,
+     "to": [
+      98753873,
+      98754029
+     ],
+     "weight": 1.833,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 9.369e-10
+    },
+    {
+     "from": 98734712,
+     "to": [
+      98754181,
+      98754452
+     ],
+     "weight": 1.833,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 9.369e-10
+    },
+    {
+     "from": 98916485,
+     "to": [
+      99058936,
+      99059673
+     ],
+     "weight": 3.402,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 4.187e-8
+    },
+    {
+     "from": 98648539,
+     "to": [
+      98547834,
+      98549011
+     ],
+     "weight": 3.436,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 5.304e-8
+    },
+    {
+     "from": 98649582,
+     "to": [
+      98856150,
+      98856163
+     ],
+     "weight": 3.845,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.000002625,
+     "text": "3.85× expected"
+    },
+    {
+     "from": 98649582,
+     "to": [
+      98856340,
+      98856896
+     ],
+     "weight": 3.845,
+     "group": "high confidence",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.000002625,
+     "text": "3.85× expected"
+    },
+    {
+     "from": 98900610,
+     "to": [
+      98777041,
+      98777138
+     ],
+     "weight": 2.933,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.000007341
+    },
+    {
+     "from": 98900610,
+     "to": [
+      98779474,
+      98779567
+     ],
+     "weight": 2.933,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.000007341
+    },
+    {
+     "from": 98900610,
+     "to": [
+      98779671,
+      98780033
+     ],
+     "weight": 2.933,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.000007341
+    },
+    {
+     "from": 98890542,
+     "to": [
+      99076549,
+      99076920
+     ],
+     "weight": 2.92,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.00002504
+    },
+    {
+     "from": 98897286,
+     "to": [
+      98671633,
+      98671775
+     ],
+     "weight": 3.096,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.00002815
+    },
+    {
+     "from": 98897286,
+     "to": [
+      98785722,
+      98786108
+     ],
+     "weight": 2.369,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.00004637
+    },
+    {
+     "from": 98897286,
+     "to": [
+      98788432,
+      98788456
+     ],
+     "weight": 2.369,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.00004637
+    },
+    {
+     "from": 98897286,
+     "to": [
+      98718504,
+      98719026
+     ],
+     "weight": 2.344,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.0007204
+    },
+    {
+     "from": 98897286,
+     "to": [
+      98719222,
+      98719372
+     ],
+     "weight": 2.344,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.0007204
+    },
+    {
+     "from": 98890341,
+     "to": [
+      98668642,
+      98668786
+     ],
+     "weight": 2.962,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.0008758
+    },
+    {
+     "from": 98890341,
+     "to": [
+      98668986,
+      98669136
+     ],
+     "weight": 2.962,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.0008758
+    },
+    {
+     "from": 98820884,
+     "to": [
+      98838763,
+      98838831
+     ],
+     "weight": 1.476,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.0009374
+    },
+    {
+     "from": 98649582,
+     "to": [
+      99016683,
+      99017533
+     ],
+     "weight": 4.082,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.003545
+    },
+    {
+     "from": 98952795,
+     "to": [
+      99005323,
+      99005882
+     ],
+     "weight": 2.021,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.01086
+    },
+    {
+     "from": 98913176,
+     "to": [
+      99085603,
+      99085715
+     ],
+     "weight": 2.141,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.02847
+    },
+    {
+     "from": 98913176,
+     "to": [
+      99085825,
+      99085914
+     ],
+     "weight": 2.141,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.02847
+    },
+    {
+     "from": 98890341,
+     "to": [
+      98683974,
+      98684101
+     ],
+     "weight": 2.121,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.03778
+    },
+    {
+     "from": 98890341,
+     "to": [
+      98684450,
+      98684811
+     ],
+     "weight": 2.121,
+     "group": "standard",
+     "label": "IGF1R promoter – element",
+     "gene": "IGF1R",
+     "q": 0.03778
+    }
+   ]
+  },
+  {
+   "type": "markers",
+   "id": "fig-variant",
+   "title": "",
+   "markers": [
+    {
+     "pos": 98651667,
+     "label": "rs2871865 (PIP 1.00)",
+     "shape": "square",
+     "color": "#d43f3a"
+    }
+   ]
+  }
+ ],
+ "genes": [
+  {
+   "name": "FAM169B",
+   "start": 98437161,
+   "end": 98547728,
+   "strand": "-",
+   "exons": [
+    [
+     98439630,
+     98439750
+    ],
+    [
+     98441070,
+     98441162
+    ],
+    [
+     98451827,
+     98452010
+    ],
+    [
+     98480599,
+     98480777
+    ],
+    [
+     98485891,
+     98485897
+    ]
+   ]
+  },
+  {
+   "name": "IGF1R",
+   "start": 98648538,
+   "end": 98964530,
+   "strand": "+",
+   "exons": [
+    [
+     98648538,
+     98649675
+    ],
+    [
+     98707561,
+     98708107
+    ],
+    [
+     98890340,
+     98890468
+    ],
+    [
+     98891324,
+     98891637
+    ],
+    [
+     98896756,
+     98896905
+    ],
+    [
+     98899476,
+     98899621
+    ],
+    [
+     98908684,
+     98908899
+    ],
+    [
+     98911314,
+     98911441
+    ],
+    [
+     98913043,
+     98913282
+    ],
+    [
+     98915963,
+     98916131
+    ],
+    [
+     98916671,
+     98916876
+    ],
+    [
+     98922147,
+     98922431
+    ],
+    [
+     98923875,
+     98924012
+    ],
+    [
+     98924524,
+     98924684
+    ],
+    [
+     98929557,
+     98929660
+    ],
+    [
+     98930234,
+     98930305
+    ],
+    [
+     98934823,
+     98935053
+    ],
+    [
+     98935315,
+     98935426
+    ],
+    [
+     98939200,
+     98939360
+    ],
+    [
+     98942922,
+     98943052
+    ],
+    [
+     98948573,
+     98948708
+    ],
+    [
+     98957060,
+     98964530
+    ]
+   ],
+   "tss": [
+    {
+     "pos": 98648539,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    98648971,
+    98649044,
+    {
+     "pos": 98649582,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    98707831,
+    {
+     "pos": 98734712,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    98820866,
+    {
+     "pos": 98820884,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    98873719,
+    {
+     "pos": 98890341,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    {
+     "pos": 98890542,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    {
+     "pos": 98897286,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    {
+     "pos": 98900610,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    {
+     "pos": 98913176,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    {
+     "pos": 98916485,
+     "emphasis": true,
+     "label": "TSS in contact"
+    },
+    98923782,
+    98924600,
+    {
+     "pos": 98952795,
+     "emphasis": true,
+     "label": "TSS in contact"
+    }
+   ]
+  },
+  {
+   "name": "PGPEP1L",
+   "start": 98968229,
+   "end": 99007795,
+   "strand": "-",
+   "exons": [
+    [
+     98968229,
+     98968697
+    ],
+    [
+     98969424,
+     98969651
+    ],
+    [
+     98971035,
+     98971158
+    ],
+    [
+     98998110,
+     98998163
+    ],
+    [
+     99001186,
+     99001279
+    ],
+    [
+     99005428,
+     99005656
+    ],
+    [
+     99007358,
+     99007795
+    ]
+   ]
+  },
+  {
+   "name": "SYNM",
+   "start": 99098216,
+   "end": 99135593,
+   "strand": "+",
+   "exons": [
+    [
+     99098216,
+     99098637
+    ],
+    [
+     99105034,
+     99106009
+    ],
+    [
+     99113590,
+     99113715
+    ],
+    [
+     99126721,
+     99126792
+    ],
+    [
+     99129366,
+     99135593
+    ]
+   ]
+  },
+  {
+   "name": "TTC23",
+   "start": 99136322,
+   "end": 99251223,
+   "strand": "-",
+   "exons": [
+    [
+     99136322,
+     99138127
+    ],
+    [
+     99139316,
+     99139576
+    ],
+    [
+     99139695,
+     99139744
+    ],
+    [
+     99155363,
+     99156297
+    ],
+    [
+     99161739,
+     99161867
+    ],
+    [
+     99175049,
+     99175155
+    ],
+    [
+     99199918,
+     99200096
+    ],
+    [
+     99218587,
+     99218713
+    ],
+    [
+     99218897,
+     99219048
+    ],
+    [
+     99221740,
+     99221864
+    ],
+    [
+     99228532,
+     99228732
+    ],
+    [
+     99234987,
+     99235080
+    ],
+    [
+     99241364,
+     99241562
+    ],
+    [
+     99245388,
+     99245510
+    ],
+    [
+     99249170,
+     99249799
+    ],
+    [
+     99251154,
+     99251223
+    ]
+   ]
+  }
+ ],
+ "highlightGenes": {
+  "IGF1R": "#d43f3a"
+ },
+ "fontScale": 1.1
+}

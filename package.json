@@ -1,41 +1,62 @@
 {
   "name": "locusplot",
-  "version": "0.2.0",
-  "description": "Regional association plot for GWAS loci as a React component: association, fine-mapping, annotation tracks (intervals and arcs) and genes on one axis, with SVG and PNG export and no runtime dependencies.",
+  "version": "0.3.0",
+  "description": "Regional association plot for GWAS loci as a React component: association, fine-mapping, annotation tracks (intervals, markers and arcs) and genes on one axis, with print-ready SVG and PNG export, static rendering in Node for figures, and no runtime dependencies.",
   "type": "module",
   "license": "MIT",
   "author": "Ming-Ju Tsai",
+  "homepage": "https://github.com/mingjutsai/locusplot#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mingjutsai/locusplot.git"
   },
+  "bugs": {
+    "url": "https://github.com/mingjutsai/locusplot/issues"
+  },
   "keywords": [
     "credible-set",
+    "figure",
     "fine-mapping",
+    "genomics",
     "gwas",
     "hi-c",
     "linkage-disequilibrium",
     "locus",
+    "publication",
     "react",
     "regional-plot",
+    "static-rendering",
     "svg",
     "svg-export"
   ],
   "files": [
     "dist",
+    "bin",
     "index.d.ts",
+    "static.d.ts",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "CITATION.cff"
   ],
   "main": "./dist/locusplot.cjs",
   "module": "./dist/locusplot.js",
+  "types": "./index.d.ts",
   "exports": {
     ".": {
       "types": "./index.d.ts",
       "import": "./dist/locusplot.js",
       "require": "./dist/locusplot.cjs"
-    }
+    },
+    "./static": {
+      "types": "./static.d.ts",
+      "import": "./dist/static.js",
+      "require": "./dist/static.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "locusplot": "bin/locusplot.mjs"
   },
   "sideEffects": false,
   "engines": {
@@ -43,13 +64,22 @@
   },
   "scripts": {
     "dev": "vite demo",
-    "build": "vite build",
+    "build": "vite build && vite build --config vite.static.config.js",
     "test": "vitest run",
-    "test:browser": "node test/browser/demo.test.mjs"
+    "test:browser": "node test/browser/demo.test.mjs",
+    "test:static": "node test/browser/static_vs_browser.test.mjs"
   },
   "peerDependencies": {
     "react": ">=18",
     "react-dom": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react-dom": {
+      "optional": false
+    }
+  },
+  "optionalDependencies": {
+    "@resvg/resvg-js": "2.6.2"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.2.0",
@@ -57,6 +87,5 @@
     "react-dom": "^18.3.1",
     "vite": "^7.3.8",
     "vitest": "^4.1.12"
-  },
-  "types": "./index.d.ts"
+  }
 }

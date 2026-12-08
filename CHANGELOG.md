@@ -1,6 +1,34 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.3.0 (unreleased)
+
+Added
+- Print export: `widthMm` / `widthIn` give the SVG a physical size (viewBox stays in plot pixels); `dpi` sets the
+  PNG's pixel size and writes the resolution into the file (`pHYs`); `fontFace` embeds a font (`@font-face`, one or
+  more faces); `background: null` for transparent files; `includeSelection`; `exportOptions` for the toolbar buttons;
+  `printSize()` on the ref. Helpers `printSize`, `setPngDpi`, `pngDpi`, `pngDimensions`, `fontFaceRule`.
+- Static rendering: `locusplot/static` (`renderSvg`, `renderPng`) draws the plot in Node with the same component
+  (`interactive={false}`), and the command-line tool `locusplot render spec.json -o out.svg --png out.png --dpi 300
+  --width-mm 85 --font file.ttf`. PNG output uses the optional dependency `@resvg/resvg-js`.
+- Figure options: `title`, `panelLabel`, `fontScale`, `showAssociation`, `showLegend`, `showAxis`, `compact`,
+  `maxGeneRows`.
+- Marker tracks (`type: "markers"`); arc labels (`showLabels`, `text`), forced arc legends (`legend`,
+  `legendLabel`), fixed `opacity` and `lineWidth`; TSS marks as objects with `emphasis` and `label`.
+- Helpers `estimateTextWidth`, `normalizeTss`, `placeLabels`; `static.d.ts`; `CITATION.cff`, `CONTRIBUTING.md`.
+- Tests: unit tests for the new helpers and for static rendering (56 in all); browser tests run in Chromium and
+  Firefox (`BROWSER=`), and a new browser test covers print export, figure options and the equivalence of static
+  rendering with the browser export.
+- `examples/fig6c.mjs`: a figure panel drawn in Node.
+
+Changed
+- Element ids no longer use random numbers (`useId`), so a given input always gives the same file.
+- Genes and intervals are ordered by position with ties broken by name or id; drawing no longer depends on the
+  input order.
+- The component build is one file again (`dist/locusplot.js`); static rendering is built separately.
+- The demo data carry the TSS of every transcript and start each interaction at the TSS in contact; the demo's props
+  are built by `demo/props.js`, shared with the tests and the example.
+
+## 0.2.0
 
 Added
 - Saving the current view as SVG or PNG: toolbar buttons (`exportButtons`, `fileName`) and a ref with `toSVG()`,

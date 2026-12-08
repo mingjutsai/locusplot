@@ -1,16 +1,18 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import React, { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
     DEFAULT_LD_BREAKS, DEFAULT_LD_COLORS, NO_LD_COLOR, REF_COLOR,
     clampRegion, formatMb, ldColor, linear, packGenes, ticks, zoomRegion,
 } from "./scale.js";
-import { anchorMid, arcGeometry, leadVariants, markerPath, packIntervals, setShapes, weightScale } from "./geometry.js";
-import { downloadBlob, serializeSvg, svgToPngBlob } from "./export.js";
+import { anchorMid, arcGeometry, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale } from "./geometry.js";
+import { downloadBlob, printSize, serializeSvg, svgToPngBlob } from "./export.js";
 
 // Regional association plot of one GWAS locus, drawn as SVG.
 // Panels share the x axis: association (-log10 P coloured by r2 to a reference variant), fine-mapping (PIP),
 // annotation tracks supplied by the host (intervals and arcs) and genes.
 // Drag to pan, ctrl/cmd + wheel or the buttons to zoom, double-click to zoom in, hover for details, click to select.
 // Keyboard (when the plot has focus): arrow keys pan, + and - zoom, 0 shows the whole locus.
+// With interactive={false} the same drawing is produced without event handlers, hit areas, buttons or inline styles;
+// this is what static rendering (src/static.jsx) uses, so a figure drawn in Node matches the browser export.
 
 const M = { left: 56, right: 18 };
 const FONT = "12px Arial, Helvetica, sans-serif";
@@ -48,6 +50,9 @@ const defaultItemTooltip = (kind, item, chrom) => {
             </>
         );
     }
+    if (kind === "marker") {
+        return <>{item.label ? <><strong>{item.label}</strong><br /></> : null}chr{chrom}:{num(item.pos)}</>;
+    }
     if (kind === "gene") {
         return <><strong>{item.name}</strong><br />chr{chrom}:{num(item.start)}–{num(item.end)}{item.strand ? ` (${item.strand})` : ""}</>;
     }
@@ -74,14 +79,19 @@ const LocusPlot = forwardRef(function LocusPlot({
     region: regionProp, onRegionChange, onVariantClick, onGeneClick,
     significance = -Math.log10(5e-8), build,
     ldBreaks = DEFAULT_LD_BREAKS, ldColors = DEFAULT_LD_COLORS,
-    associationHeight = 280, pipHeight = 110, showPip, pointRadius = 3.2,
+    associationHeight, pipHeight = 110, showPip, pointRadius = 3.2,
     credibleSets, labelLeadVariants = false, highlight, highlightGenes,
-    width: widthProp, exportButtons = false, fileName = "locusplot",
+    width: widthProp, exportButtons = false, fileName = "locusplot", exportOptions,
     renderTooltip = defaultTooltip, className, style,
+    interactive = true, fontScale = 1, title, panelLabel, showAssociation = true, showLegend = true,
+    compact = false, maxGeneRows, showAxis = true,
 }, ref) {
+    const F = (n) => Number((n * fontScale).toFixed(2));        // every font size goes through F
+    const assocH = showAssociation ? (associationHeight ?? (compact ? 150 : 280)) : 0;
+    const geneRowLimit = maxGeneRows ?? (compact ? 2 : Infinity);
     const wrap = useRef(null);
     const svgRef = useRef(null);
-    const [measured, setMeasured] = useState(900);
+    const [measured, setMeasured] = useState(900);   // until the container is measured, and in static rendering
     const width = widthProp || measured;
     const [inner, setInner] = useState([start, end]);
     const region = regionProp || inner;
@@ -111,7 +121,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     const span = re - rs;
     const x = useMemo(() => linear([rs, re], [M.left, width - M.right]), [rs, re, width]);
     const plotW = width - M.left - M.right;
-    const hasPip = showPip ?? variants.some((v) => has(v.pip));
+    const hasPip = showPip ?? (compact ? false : variants.some((v) => has(v.pip)));
 
     // ---- credible sets
     const setIds = useMemo(() => {
@@ -137,12 +147,14 @@ const LocusPlot = forwardRef(function LocusPlot({
     const yMax = Math.max(significance ? significance + 1 : 1, ...inView.map((v) => v.logP || 0)) * 1.08;
 
     // ---- layout, top to bottom
-    const top = { assoc: 12, pip: 12 + associationHeight + 34 };
-    const yA = linear([0, yMax], [top.assoc + associationHeight, top.assoc]);
+    const headH = title || panelLabel ? F(16) + 8 : 0;
+    const top = { assoc: 12 + headH };
+    top.pip = showAssociation ? top.assoc + assocH + 34 : top.assoc;
+    const yA = linear([0, yMax], [top.assoc + assocH, top.assoc]);
     const yP = linear([0, 1], [top.pip + pipHeight, top.pip + 6]);
     const bpPerPx = span / plotW;
 
-    let cursor = (hasPip ? top.pip + pipHeight : top.assoc + associationHeight + 34) + 6;
+    let cursor = (hasPip ? top.pip + pipHeight : showAssociation ? top.assoc + assocH + 34 : top.assoc) + 6;
     const laid = tracks.map((t, i) => {
         const key = t.id ?? t.title ?? `track${i}`;
         const closed = collapsed[key] ?? !!t.collapsed;
@@ -150,9 +162,13 @@ const LocusPlot = forwardRef(function LocusPlot({
         if (t.type === "arcs") {
             items = (t.arcs || []).filter((a) => Math.max(anchorMid(a.from), anchorMid(a.to)) >= rs - pad && Math.min(anchorMid(a.from), anchorMid(a.to)) <= re + pad);
             h = t.height ?? 70;
+        } else if (t.type === "markers") {
+            items = (t.markers || []).filter((m) => m.pos >= rs - pad && m.pos <= re + pad);
+            h = t.height ?? (items.some((m) => m.label) ? F(11) + 16 : 14);
         } else {
             const vis = (t.intervals || []).filter((it) => it.end >= rs - pad && it.start <= re + pad);
-            if (t.pack) { const p = packIntervals(vis, 2 * bpPerPx); items = p.items; rows = Math.max(1, p.rows); } else items = vis.map((it) => ({ ...it, row: 0 }));
+            if (t.pack) { const p = packIntervals(vis, 2 * bpPerPx); items = p.items; rows = Math.max(1, p.rows); }
+            else items = vis.map((it) => ({ ...it, row: 0 })).sort((a, b) => a.start - b.start || a.end - b.end);   // drawing order independent of input order
             h = t.height ?? rows * (t.rowHeight ?? 12);
         }
         const titleY = cursor + 12;
@@ -162,14 +178,20 @@ const LocusPlot = forwardRef(function LocusPlot({
         return { t, i, key, closed, items, rows, titleY, contentTop, contentH };
     });
     const hasTss = genes.some((g) => g.tss && g.tss.length);
-    const GENE_ROW = hasTss ? 30 : 24;
-    const geneTop = cursor + (hasTss ? 24 : 16);
+    const tssLabels = genes.some((g) => (g.tss || []).some((x) => typeof x === "object" && x.label));
+    const GENE_ROW = (hasTss ? 30 : 24) + (F(11) - 11);
+    const geneTop = cursor + (hasTss ? 24 : 16) + (tssLabels ? F(10) + 2 : 0);
 
     const packed = useMemo(() => {
         const vis = genes.filter((g) => g.end >= rs && g.start <= re);
-        return packGenes(vis, (g) => (g.name.length * CHAR_PX + 14) * bpPerPx, 6 * bpPerPx);
-    }, [genes, rs, re, bpPerPx]);
-    const height = geneTop + Math.max(1, packed.rows) * GENE_ROW + 8;
+        return packGenes(vis, (g) => (g.name.length * CHAR_PX * fontScale + 14) * bpPerPx, 6 * bpPerPx);
+    }, [genes, rs, re, bpPerPx, fontScale]);
+    const shownGenes = packed.genes.filter((g) => g.row < geneRowLimit);
+    const hiddenGenes = packed.genes.length - shownGenes.length;
+    const geneRows = Math.min(Math.max(1, packed.rows), geneRowLimit);
+    const genesBottom = geneTop + geneRows * GENE_ROW + 8;
+    const axisTop = showAssociation ? top.assoc + assocH : genesBottom - 4;   // without the association panel the axis goes last
+    const height = genesBottom + (!showAssociation && showAxis ? 34 : 0);
 
     const color = (v) => ldColor(v.r2, v.ref, ldBreaks, ldColors);
     const key = (v) => v.id || `${v.pos}`;
@@ -188,7 +210,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     };
     const nearest = (px, py) => {
         let best = null, bd = HIT_PX * HIT_PX;
-        const panels = [[top.assoc, top.assoc + associationHeight, (v) => yA(v.logP || 0), () => true]];
+        const panels = showAssociation ? [[top.assoc, top.assoc + assocH, (v) => yA(v.logP || 0), () => true]] : [];
         if (hasPip) panels.push([top.pip, top.pip + pipHeight, (v) => yP(v.pip), (v) => has(v.pip)]);
         for (const [t, b, y, ok] of panels) {
             if (py < t - HIT_PX || py > b + HIT_PX) continue;
@@ -269,22 +291,34 @@ const LocusPlot = forwardRef(function LocusPlot({
     };
 
     // ---- export
-    const toSVG = (opts) => serializeSvg(svgRef.current, opts);
-    const toPNG = ({ scale = 2, ...opts } = {}) => svgToPngBlob(toSVG(opts), width, height, scale);
-    const download = async (format = "svg", name = fileName, opts) => {
-        if (format === "png") downloadBlob(await toPNG(opts), `${name}.png`);
-        else downloadBlob(new Blob([toSVG(opts)], { type: "image/svg+xml;charset=utf-8" }), `${name}.svg`);
+    // options: background (null for transparent), title, fontFace (embedded font), widthMm | widthIn (print size),
+    // dpi (PNG pixel density, written into the file), scale (PNG pixels per plot pixel when no dpi is given),
+    // includeSelection (keep the ring of the selected variant)
+    const sizeOf = (o = {}) => (o.widthMm || o.widthIn || o.dpi ? printSize({ widthMm: o.widthMm, widthIn: o.widthIn, dpi: o.dpi || 300 }, width, height) : null);
+    const toSVG = (o = {}) => {
+        const s = sizeOf(o);
+        return serializeSvg(svgRef.current, { ...o, size: o.widthMm || o.widthIn ? s : undefined });
     };
-    useImperativeHandle(ref, () => ({ toSVG, toPNG, download, getSize: () => ({ width, height }) }));
+    const toPNG = (o = {}) => {
+        const s = sizeOf(o);
+        const { widthMm, widthIn, ...rest } = o;                      // the canvas maps plot pixels, so no mm size here
+        return svgToPngBlob(serializeSvg(svgRef.current, rest), width, height, s ? s.scale : (o.scale ?? 2), s ? s.dpi : undefined);
+    };
+    const download = async (format = "svg", name = fileName, o = exportOptions) => {
+        if (format === "png") downloadBlob(await toPNG(o), `${name}.png`);
+        else downloadBlob(new Blob([toSVG(o)], { type: "image/svg+xml;charset=utf-8" }), `${name}.svg`);
+    };
+    useImperativeHandle(ref, () => ({ toSVG, toPNG, download, getSize: () => ({ width, height }), printSize: (o) => printSize(o, width, height) }));
 
     // ---- drawing
     hits.current = new Map();
-    const hit = (id, value) => { hits.current.set(id, value); return id; };
+    const hit = (id, value) => { if (!interactive) return undefined; hits.current.set(id, value); return id; };
     const xt = ticks(rs, re, Math.max(3, Math.floor(plotW / 110)));
     const clip = (id, t, h) => (
         <clipPath id={id}><rect x={M.left} y={t - pointRadius - 2} width={plotW} height={h + 2 * pointRadius + 4} /></clipPath>
     );
-    const uid = useMemo(() => `lp${Math.random().toString(36).slice(2, 8)}`, []);
+    // deterministic ids (no randomness), valid in url(#...)
+    const uid = `lp${useId().replace(/[^A-Za-z0-9]/g, "")}`;
     const point = (v, y, r = pointRadius) => {
         if (v.ref) {
             return <path key={key(v)} d={diamond(x(v.pos), y, r * 1.6)} fill={color(v)} stroke={has(v.cs) ? "#111" : "#fff"} strokeWidth={has(v.cs) ? 1 : 0.6} />;
@@ -296,17 +330,17 @@ const LocusPlot = forwardRef(function LocusPlot({
     };
     const frame = (t, h) => <rect x={M.left} y={t} width={plotW} height={h} fill="none" stroke={GRID} />;
     const yAxis = (scale, values, label, t, h, fmt = (d) => d) => (
-        <g fontSize="11" fill={AXIS}>
+        <g fontSize={F(11)} fill={AXIS}>
             {values.map((d) => (
                 <g key={d}>
                     <line x1={M.left - 4} x2={M.left} y1={scale(d)} y2={scale(d)} stroke={AXIS} />
                     <text x={M.left - 7} y={scale(d) + 4} textAnchor="end">{fmt(d)}</text>
                 </g>
             ))}
-            <text transform={`translate(14,${t + h / 2}) rotate(-90)`} textAnchor="middle" fontSize="12">{label}</text>
+            <text transform={`translate(14,${t + h / 2}) rotate(-90)`} textAnchor="middle" fontSize={F(12)}>{label}</text>
         </g>
     );
-    const moving = { transform: `translate(${dragPx}px,0)` };
+    const moving = interactive ? { transform: `translate(${dragPx}px,0)` } : undefined;
     const legendItems = [
         { label: "reference", color: REF_COLOR, ref: true },
         ...ldColors.map((c, i) => ({ color: c, label: `${ldBreaks[i].toFixed(1)}–${(ldBreaks[i + 1] ?? 1).toFixed(1)}` })).reverse(),
@@ -314,10 +348,11 @@ const LocusPlot = forwardRef(function LocusPlot({
     ];
     const SET_MAX = 8;
     const setRows = setIds.slice(0, SET_MAX);
-    const setLegendW = Math.max(96, 30 + Math.max(0, ...setRows.map((id) => String(setLabel(id)).length)) * 6.2);
+    const setLegendW = Math.max(96 * fontScale, 30 + Math.max(0, ...setRows.map((id) => String(setLabel(id)).length)) * 6.2 * fontScale);
+    const legendW = 92 * fontScale, legendRow = 15 * fontScale;
     const sel = selected && inView.find((v) => key(v) === selected);
-    const ring = (v, stroke = "#111", extra = 3.5) => v && (
-        <g pointerEvents="none" key={`ring${key(v)}${stroke}`}>
+    const ring = (v, stroke = "#111", extra = 3.5, exportAs) => v && (
+        <g pointerEvents="none" key={`ring${key(v)}${stroke}`} data-export={exportAs}>
             <circle cx={x(v.pos)} cy={yA(v.logP || 0)} r={pointRadius + extra} fill="none" stroke={stroke} strokeWidth="1.6" />
             {hasPip && has(v.pip) ? <circle cx={x(v.pos)} cy={yP(v.pip)} r={pointRadius + extra} fill="none" stroke={stroke} strokeWidth="1.6" /> : null}
         </g>
@@ -331,37 +366,76 @@ const LocusPlot = forwardRef(function LocusPlot({
         const groups = [...new Set(items.map((a) => a.group).filter(has))];
         const groupColor = (g) => t.colors?.[g] ?? ARC_COLORS[Math.max(0, groups.indexOf(g)) % ARC_COLORS.length];
         const w = weightScale(items.map((a) => a.weight), t.weightDomain);
-        const legendX = M.left + String(t.title || "").length * 6.1 + 18;
+        const legendX = M.left + estimateTextWidth(t.title, F(11), 0.56) + 18;
+        const legendGroups = groups.length > 1 || (t.colors && groups.length) || (t.legend && groups.length) ? groups : [];
+        const single = t.legend && !groups.length && t.legendLabel ? [t.legendLabel] : [];
+        const strokeOf = (a) => a.color || (has(a.group) ? groupColor(a.group) : t.color || ARC_COLORS[0]);
+        const geoms = items.map((a) => arcGeometry(x(anchorMid(a.from)), x(anchorMid(a.to)), base, contentH - 4));
+        // labels at the apex of each arc (t.showLabels; text from a.text), moved up where they would overlap
+        const labelled = t.showLabels ? items.map((a, j) => ({ a, j })).filter(({ a, j }) => has(a.text) && geoms[j].apex[0] >= M.left && geoms[j].apex[0] <= width - M.right) : [];
+        // labels must stay inside the track's own area (from below the title down to the baseline)
+        const ly = placeLabels(labelled.map(({ a, j }) => ({ x: geoms[j].apex[0], y: geoms[j].apex[1] - 4, width: estimateTextWidth(a.text, F(10), 0.64), text: String(a.text) })),
+            F(10) * 1.5, 6, { top: L.contentTop + F(10) });   // widths and line height allow for fonts wider and taller than Arial
+        let legendCursor = legendX;
         return (
             <>
-            {groups.length > 1 || (t.colors && groups.length) ? (
-                <g fontSize="10" fill={AXIS} data-layer="arc-legend">
-                    {groups.map((gname, k) => (
-                        <g key={String(gname)} transform={`translate(${legendX + k * 118},${L.titleY})`}>
-                            <line x1="0" x2="14" y1="-3.5" y2="-3.5" stroke={groupColor(gname)} strokeWidth="2" />
-                            <text x="18" y="0">{String(gname)}</text>
-                        </g>
-                    ))}
+            {legendGroups.length || single.length ? (
+                <g fontSize={F(10)} fill={AXIS} data-layer="arc-legend">
+                    {[...legendGroups.map((gname) => [String(gname), groupColor(gname)]), ...single.map((s) => [String(s), t.color || ARC_COLORS[0]])].map(([name, c]) => {
+                        const at = legendCursor; legendCursor += 24 + estimateTextWidth(name, F(10)) + 12;
+                        return (
+                            <g key={name} transform={`translate(${at},${L.titleY})`}>
+                                <line x1="0" x2="14" y1="-3.5" y2="-3.5" stroke={c} strokeWidth="2" />
+                                <text x="18" y="0">{name}</text>
+                            </g>
+                        );
+                    })}
                 </g>
             ) : null}
             <g clipPath={`url(#${uid}t${i})`}>
                 <g style={moving} data-layer="arcs" data-track={L.key} fill="none">
                     {items.map((a, j) => {
-                        const g = arcGeometry(x(anchorMid(a.from)), x(anchorMid(a.to)), base, contentH - 4);
+                        const g = geoms[j];
                         const s = w(a.weight);
-                        const stroke = a.color || (has(a.group) ? groupColor(a.group) : t.color || ARC_COLORS[0]);
                         return (
                             <g key={a.id ?? j}>
-                                <path d={g.d} stroke={stroke} strokeOpacity={(0.3 + 0.7 * s).toFixed(2)} strokeWidth={(0.8 + 1.4 * s).toFixed(2)} />
-                                <path d={g.d} stroke="#000" strokeOpacity="0" strokeWidth="9" pointerEvents="stroke" data-export="skip"
-                                    data-hit={hit(`a${i}:${j}`, { kind: "arc", item: a, track: t })} />
+                                <path d={g.d} stroke={strokeOf(a)} strokeOpacity={(t.opacity ?? (0.3 + 0.7 * s)).toFixed(2)} strokeWidth={(t.lineWidth ?? (0.8 + 1.4 * s)).toFixed(2)} />
+                                {interactive ? (
+                                    <path d={g.d} stroke="#000" strokeOpacity="0" strokeWidth="9" pointerEvents="stroke" data-export="skip"
+                                        data-hit={hit(`a${i}:${j}`, { kind: "arc", item: a, track: t })} />
+                                ) : null}
                             </g>
                         );
                     })}
                 </g>
                 <line x1={M.left} x2={width - M.right} y1={base + 0.5} y2={base + 0.5} stroke={GRID} />
             </g>
+            {ly.some((v) => v !== null) ? (
+                <g style={moving} data-layer="arc-labels" fontSize={F(10)} textAnchor="middle" pointerEvents="none">
+                    {labelled.map(({ a, j }, k) => (ly[k] === null ? null : (
+                        <text key={a.id ?? j} x={geoms[j].apex[0]} y={ly[k]} fill={strokeOf(a)}
+                            stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{a.text}</text>
+                    )))}
+                </g>
+            ) : null}
             </>
+        );
+    };
+    const drawMarkers = (L) => {
+        const { t, i, contentTop, items } = L;
+        const y = contentTop + 6;
+        return (
+            <g clipPath={`url(#${uid}t${i})`}>
+                <g style={moving} data-layer="markers" data-track={L.key}>
+                    {items.map((m, j) => (
+                        <g key={m.id ?? `${m.pos}:${j}`}>
+                            <path d={markerPath(m.shape || t.shape || "square", x(m.pos), y, m.size ?? t.size ?? 4.5)} fill={m.color || t.color || HIGHLIGHT}
+                                stroke="#111" strokeWidth="0.8" data-hit={hit(`m${i}:${j}`, { kind: "marker", item: m, track: t })} />
+                            {m.label ? <text x={x(m.pos)} y={y + 8 + F(11)} fontSize={F(11)} textAnchor="middle" fill="#111">{m.label}</text> : null}
+                        </g>
+                    ))}
+                </g>
+            </g>
         );
     };
     const drawIntervals = (L) => {
@@ -374,12 +448,12 @@ const LocusPlot = forwardRef(function LocusPlot({
                         const a = x(it.start), b = x(it.end), wpx = Math.max(1.2, b - a);
                         const fill = it.color || (has(it.group) ? t.colors?.[it.group] : null) || t.color || "#555";
                         const y = contentTop + it.row * rowH + 1;
-                        const showLabel = t.showLabels && it.label && wpx > String(it.label).length * 5.6 + 4 && rowH >= 11;
+                        const showLabel = t.showLabels && it.label && wpx > estimateTextWidth(it.label, F(9.5), 0.59) + 4 && rowH >= 11;
                         return (
                             <g key={it.id ?? `${it.start}:${it.end}:${j}`}>
                                 <rect x={a} y={y} width={wpx} height={Math.max(2, rowH - 2)} fill={fill} fillOpacity={it.opacity ?? 0.9}
                                     data-hit={hit(`i${i}:${j}`, { kind: "interval", item: it, track: t })} />
-                                {showLabel ? <text x={a + wpx / 2} y={y + rowH / 2 + 2.5} fontSize="9.5" textAnchor="middle" fill="#fff" pointerEvents="none">{it.label}</text> : null}
+                                {showLabel ? <text x={a + wpx / 2} y={y + rowH / 2 + 2.5} fontSize={F(9.5)} textAnchor="middle" fill="#fff" pointerEvents="none">{it.label}</text> : null}
                             </g>
                         );
                     })}
@@ -388,13 +462,196 @@ const LocusPlot = forwardRef(function LocusPlot({
         );
     };
 
+    const axisGroup = (
+        <g fontSize={F(11)} fill={AXIS} data-layer="x-axis">
+            {!showAssociation ? <line x1={M.left} x2={width - M.right} y1={axisTop} y2={axisTop} stroke={AXIS} /> : null}
+            {xt.map((d) => (
+                <g key={d}>
+                    <line x1={x(d)} x2={x(d)} y1={axisTop} y2={axisTop + 4} stroke={AXIS} />
+                    <text x={x(d)} y={axisTop + 4 + F(12)} textAnchor="middle">{formatMb(d, span)}</text>
+                </g>
+            ))}
+            <text x={M.left + plotW / 2} y={axisTop + 4 + F(12) + F(14)} textAnchor="middle" fontSize={F(12)}>
+                Chromosome {chrom} (Mb{build ? `, ${build}` : ""})
+            </text>
+        </g>
+    );
+    const svg = (
+        <svg
+            ref={svgRef} width={width} height={height} role="img"
+            aria-label={`Regional association plot, chromosome ${chrom}, ${num(rs)} to ${num(re)}`}
+            style={interactive ? { display: "block", cursor: drag.current ? "grabbing" : hover ? "pointer" : "grab", touchAction: "pan-y" } : undefined}
+            onPointerDown={interactive ? onPointerDown : undefined} onPointerMove={interactive ? onPointerMove : undefined}
+            onPointerUp={interactive ? onPointerUp : undefined}
+            onPointerLeave={interactive ? () => { if (!drag.current) setHover(null); } : undefined}
+            onDoubleClick={interactive ? onDoubleClick : undefined}
+        >
+            <defs>
+                {showAssociation ? clip(`${uid}a`, top.assoc, assocH) : null}
+                {hasPip ? clip(`${uid}p`, top.pip, pipHeight) : null}
+                {laid.map((L) => <clipPath key={L.key} id={`${uid}t${L.i}`}><rect x={M.left} y={L.contentTop - 1} width={plotW} height={L.contentH + 2} /></clipPath>)}
+                <clipPath id={`${uid}g`}><rect x={M.left} y={geneTop - 16 - (tssLabels ? F(10) + 2 : 0)} width={plotW} height={genesBottom - geneTop + 16 + (tssLabels ? F(10) + 2 : 0)} /></clipPath>
+            </defs>
+
+            {/* title and panel letter, for figure assembly */}
+            {panelLabel ? <text x={4} y={8 + F(16)} fontSize={F(16)} fontWeight="bold" fill="#111" data-layer="panel-label">{panelLabel}</text> : null}
+            {title ? <text x={M.left} y={8 + F(16) - 2} fontSize={F(13)} fill="#111" data-layer="title">{title}</text> : null}
+
+            {/* guides of highlighted variants, under everything else */}
+            {marked.map((v) => (
+                <line key={`guide${key(v)}`} data-layer="guide" x1={x(v.pos)} x2={x(v.pos)} y1={top.assoc} y2={genesBottom - 4}
+                    stroke={HIGHLIGHT} strokeDasharray="3 3" strokeOpacity="0.8" pointerEvents="none" style={moving} />
+            ))}
+
+            {/* association */}
+            {showAssociation ? (
+                <>
+                    {frame(top.assoc, assocH)}
+                    {yAxis(yA, ticks(0, yMax, 6), "−log10 P", top.assoc, assocH)}
+                    {significance ? <line x1={M.left} x2={width - M.right} y1={yA(significance)} y2={yA(significance)} stroke="#999" strokeDasharray="5 4" /> : null}
+                    <g clipPath={`url(#${uid}a)`}><g style={moving} data-layer="association">{visible.map((v) => point(v, yA(v.logP || 0)))}</g></g>
+                    {leads.size ? (
+                        <g clipPath={`url(#${uid}a)`}>
+                            <g style={moving} data-layer="labels" fontSize={F(11)} fill="#111" pointerEvents="none">
+                                {[...leads.values()].filter((v) => v.pos >= rs - pad && v.pos <= re + pad).map((v) => {
+                                    const px = x(v.pos), right = px < width - M.right - 90 * fontScale;
+                                    return (
+                                        <text key={key(v)} x={px + (right ? 8 : -8)} y={Math.max(top.assoc + F(11), yA(v.logP || 0) - 6)} textAnchor={right ? "start" : "end"}
+                                            stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v.label || v.id}</text>
+                                    );
+                                })}
+                            </g>
+                        </g>
+                    ) : null}
+                    {marked.map((v) => ring(v, HIGHLIGHT, 5))}
+                    {interactive ? ring(sel, "#111", 3.5, "selection") : null}
+                    {showLegend ? (
+                        <g fontSize={F(11)} fill={AXIS} data-layer="legend">
+                            <rect x={M.left + 8} y={top.assoc + 8} width={legendW} height={legendItems.length * legendRow + 22 * fontScale} fill="#fff" fillOpacity="0.85" stroke={GRID} />
+                            <text x={M.left + 14} y={top.assoc + 8 + 14 * fontScale}>r² to reference</text>
+                            {legendItems.map((l, i) => (
+                                <g key={l.label} transform={`translate(${M.left + 20},${top.assoc + 8 + 26 * fontScale + i * legendRow})`}>
+                                    {l.ref ? <path d={diamond(0, 0, 5)} fill={l.color} /> : <circle r="4" fill={l.color} />}
+                                    <text x="10" y={4 * fontScale}>{l.label}</text>
+                                </g>
+                            ))}
+                        </g>
+                    ) : null}
+                    {showLegend && setIds.length ? (
+                        <g fontSize={F(11)} fill={AXIS} data-layer="set-legend">
+                            <rect x={M.left + 16 + legendW} y={top.assoc + 8} width={setLegendW} height={(setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale} fill="#fff" fillOpacity="0.85" stroke={GRID} />
+                            <text x={M.left + 22 + legendW} y={top.assoc + 8 + 14 * fontScale}>Credible sets</text>
+                            {setRows.map((id, i) => (
+                                <g key={String(id)} transform={`translate(${M.left + 28 + legendW},${top.assoc + 8 + 26 * fontScale + i * legendRow})`}>
+                                    <path d={markerPath(shapes.get(id), 0, 0, 4.2)} fill="#ddd" stroke="#111" strokeWidth="0.9" />
+                                    <text x="10" y={4 * fontScale}>{setLabel(id)}</text>
+                                </g>
+                            ))}
+                            {setIds.length > SET_MAX ? <text x={M.left + 22 + legendW} y={top.assoc + 12 + 26 * fontScale + SET_MAX * legendRow}>+{setIds.length - SET_MAX} more</text> : null}
+                        </g>
+                    ) : null}
+                    {/* x axis, drawn under the association panel */}
+                    {showAxis ? axisGroup : null}
+                </>
+            ) : null}
+
+            {/* fine-mapping */}
+            {hasPip ? (
+                <>
+                    {frame(top.pip, pipHeight)}
+                    {yAxis(yP, [0, 0.5, 1], "PIP", top.pip, pipHeight, (d) => d.toFixed(1))}
+                    <g clipPath={`url(#${uid}p)`}>
+                        <g style={moving} data-layer="pip">
+                            {visible.filter((v) => has(v.pip)).map((v) => point(v, yP(v.pip)))}
+                        </g>
+                    </g>
+                </>
+            ) : null}
+
+            {/* annotation tracks */}
+            {laid.map((L) => (
+                <g key={L.key} data-layer="track" data-track={L.key}>
+                    {L.t.title ? <text x={M.left} y={L.titleY} fontSize={F(11)} fill={AXIS}>{L.t.title}</text> : null}
+                    {interactive ? (
+                        <text x={M.left - 14} y={L.titleY} fontSize="10" fill={AXIS} data-export="skip" style={{ cursor: "pointer" }}
+                            data-hit={hit(`toggle${L.i}`, { kind: "toggle", key: L.key, closed: L.closed })}>
+                            <title>{L.closed ? "Show this track" : "Hide this track"}</title>{L.closed ? "▸" : "▾"}
+                        </text>
+                    ) : null}
+                    {L.closed ? null : L.t.type === "arcs" ? drawArcs(L) : L.t.type === "markers" ? drawMarkers(L) : drawIntervals(L)}
+                </g>
+            ))}
+
+            {/* genes */}
+            <g clipPath={`url(#${uid}g)`}>
+                <g style={moving} data-layer="genes">
+                    {shownGenes.map((g, gi) => {
+                        const y = geneTop + g.row * GENE_ROW;
+                        const a = Math.max(x(g.start), M.left - 2000), b = Math.min(x(g.end), width + 2000);
+                        const em = emphasis(g.name);
+                        const stroke = em?.color || GENE_COLOR;
+                        const dir = g.strand === "-" ? -1 : g.strand === "+" ? 1 : 0;
+                        const chevrons = [];
+                        if (dir && b - a > 50) for (let cx = a + 20; cx < b - 10; cx += 40) chevrons.push(cx);
+                        const label = `${g.strand === "-" ? "← " : ""}${g.name}${g.strand === "+" ? " →" : ""}`;
+                        return (
+                            <g key={`${g.name}:${g.start}`} data-gene={g.name} data-emphasis={em ? "1" : undefined}>
+                                <line x1={a} x2={b} y1={y} y2={y} stroke={stroke} strokeWidth={em ? 2.4 : 1.5} />
+                                {chevrons.map((cx) => (
+                                    <path key={cx} d={`M${cx - 3 * dir},${y - 3}L${cx},${y}L${cx - 3 * dir},${y + 3}`} fill="none" stroke={stroke} strokeWidth="1" />
+                                ))}
+                                {(g.exons || [[g.start, g.end]]).map(([s, e], i) => (
+                                    <rect key={i} x={x(s)} y={y - 4} width={Math.max(1, x(e) - x(s))} height="8" fill={stroke} fillOpacity={g.exons ? 1 : 0.25} />
+                                ))}
+                                {(() => {
+                                    const marks = normalizeTss(g.tss);
+                                    // one line of TSS labels: a label that would overlap one already placed is left out, so
+                                    // a repeated text ("TSS in contact" on several close TSSs) appears once
+                                    const withLabel = marks.map((ts, k) => k).filter((k) => marks[k].label);
+                                    const placedY = placeLabels(withLabel.map((k) => ({ x: x(marks[k].pos), y: y - 19, width: estimateTextWidth(marks[k].label, F(10), 0.64), text: marks[k].label })),
+                                        F(10) * 1.5, 6, { top: y - 19, mergePx: Infinity });
+                                    const ty = marks.map(() => null); withLabel.forEach((k, i) => { ty[k] = placedY[i]; });
+                                    return marks.map((ts, k) => {
+                                        const d = dir || 1, c = ts.color || (ts.emphasis ? EMPHASIS : stroke), lw = ts.emphasis ? 2 : 1, hgt = ts.emphasis ? 15 : 12;
+                                        return (
+                                            <g key={ts.pos} data-layer="tss" data-emphasis={ts.emphasis ? "1" : undefined}>
+                                                <path d={`M${x(ts.pos)},${y - 4}V${y - hgt}h${5 * d}m${-2.5 * d},-2.5l${2.5 * d},2.5l${-2.5 * d},2.5`} fill="none" stroke={c} strokeWidth={lw} />
+                                                {ts.label && ty[k] !== null ? <text x={x(ts.pos)} y={ty[k]} fontSize={F(10)} textAnchor="middle" fill={c}>{ts.label}</text> : null}
+                                            </g>
+                                        );
+                                    });
+                                })()}
+                                <text x={(Math.max(a, M.left) + Math.min(b, width - M.right)) / 2} y={y + 5 + F(11)} textAnchor="middle" fontSize={F(11)} fontStyle="italic"
+                                    fontWeight={em ? "bold" : "normal"} fill={em ? em.color : "#222"}>
+                                    {label}{em?.label ? ` (${em.label})` : ""}
+                                </text>
+                                {interactive ? (
+                                    <rect x={a} y={y - 8} width={Math.max(4, b - a)} height={26} fill="#000" fillOpacity="0" data-export="skip"
+                                        data-hit={hit(`g${gi}`, { kind: "gene", item: g })} />
+                                ) : null}
+                            </g>
+                        );
+                    })}
+                </g>
+            </g>
+            {hiddenGenes > 0 ? (
+                <text x={width - M.right} y={genesBottom - 2} fontSize={F(10)} textAnchor="end" fill={AXIS} data-layer="genes-hidden">
+                    +{hiddenGenes} more gene{hiddenGenes > 1 ? "s" : ""} not shown
+                </text>
+            ) : null}
+            {!showAssociation && showAxis ? axisGroup : null}
+            {interactive && hover && hover.kind === "variant" ? <circle cx={hover.x} cy={hover.y} r={pointRadius + 2.5} fill="none" stroke="#111" pointerEvents="none" data-export="skip" /> : null}
+        </svg>
+    );
+
+    if (!interactive) return svg;     // static rendering: the drawing only
     return (
         <div
             ref={wrap} className={className} tabIndex={0} role="group" onKeyDown={onKeyDown}
             aria-label={`Regional association plot of chromosome ${chrom}. Arrow keys pan, plus and minus zoom, zero shows the whole locus.`}
             style={{ position: "relative", width: widthProp ? width : "100%", font: FONT, userSelect: "none", ...style }}
         >
-            <div style={{ position: "absolute", right: M.right + 4, top: top.assoc + 4, display: "flex", gap: 3, zIndex: 2 }}>
+            <div style={{ position: "absolute", right: M.right + 4, top: (showAssociation ? top.assoc : 12 + headH) + 4, display: "flex", gap: 3, zIndex: 2 }}>
                 <button type="button" style={btn} title="Zoom out" aria-label="Zoom out" onClick={() => setRegion(zoomRegion(region, 2))}>−</button>
                 <button type="button" style={btn} title="Zoom in" aria-label="Zoom in" onClick={() => setRegion(zoomRegion(region, 0.5))}>+</button>
                 <button type="button" style={btn} title="Show the whole locus" aria-label="Show the whole locus" onClick={() => setRegion([start, end])}>reset</button>
@@ -405,146 +662,7 @@ const LocusPlot = forwardRef(function LocusPlot({
                     </>
                 ) : null}
             </div>
-            <svg
-                ref={svgRef} width={width} height={height} role="img"
-                aria-label={`Regional association plot, chromosome ${chrom}, ${num(rs)} to ${num(re)}`}
-                style={{ display: "block", cursor: drag.current ? "grabbing" : hover ? "pointer" : "grab", touchAction: "pan-y" }}
-                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-                onPointerLeave={() => { if (!drag.current) setHover(null); }} onDoubleClick={onDoubleClick}
-            >
-                <defs>
-                    {clip(`${uid}a`, top.assoc, associationHeight)}
-                    {clip(`${uid}p`, top.pip, pipHeight)}
-                    {laid.map((L) => <clipPath key={L.key} id={`${uid}t${L.i}`}><rect x={M.left} y={L.contentTop - 1} width={plotW} height={L.contentH + 2} /></clipPath>)}
-                    <clipPath id={`${uid}g`}><rect x={M.left} y={geneTop - 16} width={plotW} height={height - geneTop + 16} /></clipPath>
-                </defs>
-
-                {/* guides of highlighted variants, under everything else */}
-                {marked.map((v) => (
-                    <line key={`guide${key(v)}`} data-layer="guide" x1={x(v.pos)} x2={x(v.pos)} y1={top.assoc} y2={height - 4}
-                        stroke={HIGHLIGHT} strokeDasharray="3 3" strokeOpacity="0.8" pointerEvents="none" style={moving} />
-                ))}
-
-                {/* association */}
-                {frame(top.assoc, associationHeight)}
-                {yAxis(yA, ticks(0, yMax, 6), "−log10 P", top.assoc, associationHeight)}
-                {significance ? <line x1={M.left} x2={width - M.right} y1={yA(significance)} y2={yA(significance)} stroke="#999" strokeDasharray="5 4" /> : null}
-                <g clipPath={`url(#${uid}a)`}><g style={moving} data-layer="association">{visible.map((v) => point(v, yA(v.logP || 0)))}</g></g>
-                {leads.size ? (
-                    <g clipPath={`url(#${uid}a)`}>
-                        <g style={moving} data-layer="labels" fontSize="11" fill="#111" pointerEvents="none">
-                            {[...leads.values()].filter((v) => v.pos >= rs - pad && v.pos <= re + pad).map((v) => {
-                                const px = x(v.pos), right = px < width - M.right - 90;
-                                return (
-                                    <text key={key(v)} x={px + (right ? 8 : -8)} y={Math.max(top.assoc + 11, yA(v.logP || 0) - 6)} textAnchor={right ? "start" : "end"}
-                                        stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v.label || v.id}</text>
-                                );
-                            })}
-                        </g>
-                    </g>
-                ) : null}
-                {marked.map((v) => ring(v, HIGHLIGHT, 5))}
-                {ring(sel)}
-                <g fontSize="11" fill={AXIS} data-layer="legend">
-                    <rect x={M.left + 8} y={top.assoc + 8} width="92" height={legendItems.length * 15 + 22} fill="#fff" fillOpacity="0.85" stroke={GRID} />
-                    <text x={M.left + 14} y={top.assoc + 22} fontSize="11">r² to reference</text>
-                    {legendItems.map((l, i) => (
-                        <g key={l.label} transform={`translate(${M.left + 20},${top.assoc + 34 + i * 15})`}>
-                            {l.ref ? <path d={diamond(0, 0, 5)} fill={l.color} /> : <circle r="4" fill={l.color} />}
-                            <text x="10" y="4">{l.label}</text>
-                        </g>
-                    ))}
-                </g>
-                {setIds.length ? (
-                    <g fontSize="11" fill={AXIS} data-layer="set-legend">
-                        <rect x={M.left + 108} y={top.assoc + 8} width={setLegendW} height={(setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * 15 + 22} fill="#fff" fillOpacity="0.85" stroke={GRID} />
-                        <text x={M.left + 114} y={top.assoc + 22} fontSize="11">Credible sets</text>
-                        {setRows.map((id, i) => (
-                            <g key={String(id)} transform={`translate(${M.left + 120},${top.assoc + 34 + i * 15})`}>
-                                <path d={markerPath(shapes.get(id), 0, 0, 4.2)} fill="#ddd" stroke="#111" strokeWidth="0.9" />
-                                <text x="10" y="4">{setLabel(id)}</text>
-                            </g>
-                        ))}
-                        {setIds.length > SET_MAX ? <text x={M.left + 114} y={top.assoc + 38 + SET_MAX * 15}>+{setIds.length - SET_MAX} more</text> : null}
-                    </g>
-                ) : null}
-
-                {/* x axis, drawn under the association panel */}
-                <g fontSize="11" fill={AXIS}>
-                    {xt.map((d) => (
-                        <g key={d}>
-                            <line x1={x(d)} x2={x(d)} y1={top.assoc + associationHeight} y2={top.assoc + associationHeight + 4} stroke={AXIS} />
-                            <text x={x(d)} y={top.assoc + associationHeight + 16} textAnchor="middle">{formatMb(d, span)}</text>
-                        </g>
-                    ))}
-                    <text x={M.left + plotW / 2} y={top.assoc + associationHeight + 30} textAnchor="middle" fontSize="12">
-                        Chromosome {chrom} (Mb{build ? `, ${build}` : ""})
-                    </text>
-                </g>
-
-                {/* fine-mapping */}
-                {hasPip ? (
-                    <>
-                        {frame(top.pip, pipHeight)}
-                        {yAxis(yP, [0, 0.5, 1], "PIP", top.pip, pipHeight, (d) => d.toFixed(1))}
-                        <g clipPath={`url(#${uid}p)`}>
-                            <g style={moving} data-layer="pip">
-                                {visible.filter((v) => has(v.pip)).map((v) => point(v, yP(v.pip)))}
-                            </g>
-                        </g>
-                    </>
-                ) : null}
-
-                {/* annotation tracks */}
-                {laid.map((L) => (
-                    <g key={L.key} data-layer="track" data-track={L.key}>
-                        <text x={M.left} y={L.titleY} fontSize="11" fill={AXIS}>{L.t.title}</text>
-                        <text x={M.left - 14} y={L.titleY} fontSize="10" fill={AXIS} data-export="skip" style={{ cursor: "pointer" }}
-                            data-hit={hit(`toggle${L.i}`, { kind: "toggle", key: L.key, closed: L.closed })}>
-                            <title>{L.closed ? "Show this track" : "Hide this track"}</title>{L.closed ? "▸" : "▾"}
-                        </text>
-                        {L.closed ? null : L.t.type === "arcs" ? drawArcs(L) : drawIntervals(L)}
-                    </g>
-                ))}
-
-                {/* genes */}
-                <g clipPath={`url(#${uid}g)`}>
-                    <g style={moving} data-layer="genes">
-                        {packed.genes.map((g, gi) => {
-                            const y = geneTop + g.row * GENE_ROW;
-                            const a = Math.max(x(g.start), M.left - 2000), b = Math.min(x(g.end), width + 2000);
-                            const em = emphasis(g.name);
-                            const stroke = em?.color || GENE_COLOR;
-                            const dir = g.strand === "-" ? -1 : g.strand === "+" ? 1 : 0;
-                            const chevrons = [];
-                            if (dir && b - a > 50) for (let cx = a + 20; cx < b - 10; cx += 40) chevrons.push(cx);
-                            const label = `${g.strand === "-" ? "← " : ""}${g.name}${g.strand === "+" ? " →" : ""}`;
-                            return (
-                                <g key={`${g.name}:${g.start}`} data-gene={g.name} data-emphasis={em ? "1" : undefined}>
-                                    <line x1={a} x2={b} y1={y} y2={y} stroke={stroke} strokeWidth={em ? 2.4 : 1.5} />
-                                    {chevrons.map((cx) => (
-                                        <path key={cx} d={`M${cx - 3 * dir},${y - 3}L${cx},${y}L${cx - 3 * dir},${y + 3}`} fill="none" stroke={stroke} strokeWidth="1" />
-                                    ))}
-                                    {(g.exons || [[g.start, g.end]]).map(([s, e], i) => (
-                                        <rect key={i} x={x(s)} y={y - 4} width={Math.max(1, x(e) - x(s))} height="8" fill={stroke} fillOpacity={g.exons ? 1 : 0.25} />
-                                    ))}
-                                    {(g.tss || []).map((t) => (
-                                        <path key={t} data-layer="tss" d={`M${x(t)},${y - 4}V${y - 12}h${5 * (dir || 1)}m${-2.5 * (dir || 1)},-2.5l${2.5 * (dir || 1)},2.5l${-2.5 * (dir || 1)},2.5`}
-                                            fill="none" stroke={stroke} strokeWidth="1" />
-                                    ))}
-                                    <text x={(Math.max(a, M.left) + Math.min(b, width - M.right)) / 2} y={y + 16} textAnchor="middle" fontSize="11" fontStyle="italic"
-                                        fontWeight={em ? "bold" : "normal"} fill={em ? em.color : "#222"}>
-                                        {label}{em?.label ? ` (${em.label})` : ""}
-                                    </text>
-                                    <rect x={a} y={y - 8} width={Math.max(4, b - a)} height={26} fill="#000" fillOpacity="0" data-export="skip"
-                                        data-hit={hit(`g${gi}`, { kind: "gene", item: g })} />
-                                </g>
-                            );
-                        })}
-                    </g>
-                </g>
-                {hover && hover.kind === "variant" ? <circle cx={hover.x} cy={hover.y} r={pointRadius + 2.5} fill="none" stroke="#111" pointerEvents="none" data-export="skip" /> : null}
-            </svg>
+            {svg}
             {hover && !hover.silent ? (
                 <div
                     role="tooltip"

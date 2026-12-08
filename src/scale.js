@@ -46,7 +46,7 @@ export function formatMb(pos, span) {
 export function packGenes(genes, labelBp = () => 0, gapBp = 0) {
     const rows = [];
     const out = [];
-    for (const g of [...genes].sort((a, b) => a.start - b.start)) {
+    for (const g of [...genes].sort((a, b) => a.start - b.start || a.end - b.end || String(a.name).localeCompare(String(b.name)))) {
         const lo = Math.min(g.start, (g.start + g.end) / 2 - labelBp(g) / 2);
         const hi = Math.max(g.end, (g.start + g.end) / 2 + labelBp(g) / 2);
         let r = rows.findIndex((end) => lo > end + gapBp);
