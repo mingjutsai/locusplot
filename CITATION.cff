@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use locusplot, please cite it as below. [TBD: DOI of the archived release and the atlas paper]"
+message: "If you use locusplot, please cite it as below, with the DOI of the version you used (listed on Zenodo)."
 title: "locusplot: a regional association plot for GWAS loci as a React component"
 type: software
 authors:
@@ -8,7 +8,14 @@ authors:
     # orcid: "[TBD]"
 version: 0.3.2
 date-released: "2026-12-08"
-# doi: "[TBD]"
+doi: "10.5281/zenodo.24987404"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24987404"
+    description: "All versions (resolves to the latest)"
+  - type: doi
+    value: "10.5281/zenodo.24987405"
+    description: "Version 0.3.2"
 license: MIT
 repository-code: "https://github.com/mingjutsai/locusplot"
 url: "https://www.npmjs.com/package/locusplot"

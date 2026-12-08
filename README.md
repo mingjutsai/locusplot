@@ -1,6 +1,6 @@
 # locusplot
 
-[![npm](https://img.shields.io/npm/v/locusplot)](https://www.npmjs.com/package/locusplot) DOI: [TBD: DOI]
+[![npm](https://img.shields.io/npm/v/locusplot)](https://www.npmjs.com/package/locusplot) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24987404.svg)](https://doi.org/10.5281/zenodo.24987404)
 
 A regional association plot for GWAS loci, as a React component. Association statistics, fine-mapping results,
 annotation tracks supplied by the host page and genes are drawn as SVG on one shared axis. The plot can be saved as
@@ -351,8 +351,9 @@ genes from GENCODE v29 with the TSS of every transcript, candidate elements and 
 ## Cite
 
 Please cite the archived release you used; the metadata are in [CITATION.cff](CITATION.cff), from which GitHub shows
-"Cite this repository" and Zenodo describes each archived release. DOI: [TBD: DOI of the archived release]. The atlas
-paper: [TBD].
+"Cite this repository" and Zenodo describes each archived release. All versions: [10.5281/zenodo.24987404](https://doi.org/10.5281/zenodo.24987404)
+(resolves to the latest); version 0.3.2: [10.5281/zenodo.24987405](https://doi.org/10.5281/zenodo.24987405). Earlier versions (0.1.0–0.3.1) were
+released before the Zenodo archive was set up and have no DOI. The atlas paper: [TBD].
 
 ## Contributing
 
