@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcSpanOver, estimateTextWidth, placeArcLabels, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
+    SET_SHAPES, anchorMid, arcGeometry, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
 } from "../src/geometry.js";
 
 describe("arcGeometry", () => {
@@ -133,47 +133,5 @@ describe("packIntervals ties", () => {
         const items = [{ start: 0, end: 10, id: "b" }, { start: 0, end: 10, id: "a" }, { start: 5, end: 20, id: "c" }];
         const rows = (xs) => Object.fromEntries(packIntervals(xs).items.map((i) => [i.id, i.row]));
         expect(rows(items)).toEqual(rows([...items].reverse()));
-    });
-});
-
-describe("arcSpanOver and arcCrossesBox", () => {
-    const arc = { cx: 100, rx: 50, ry: 40, base: 100 };   // apex at (100, 60), feet at x 50 and 150
-    it("gives the highest and lowest point of the arc over an interval", () => {
-        expect(arcSpanOver(arc, 90, 110)[0]).toBeCloseTo(60);
-        expect(arcSpanOver(arc, 140, 200)).toEqual([expect.closeTo(100 - 40 * Math.sqrt(1 - 0.64)), 100]);
-        expect(arcSpanOver(arc, 200, 300)).toBeNull();
-    });
-    it("finds a box crossed by the stroke and ignores boxes above it or inside it", () => {
-        expect(arcCrossesBox(arc, { x1: 90, x2: 110, y1: 55, y2: 65 })).toBe(true);    // on the apex
-        expect(arcCrossesBox(arc, { x1: 90, x2: 110, y1: 40, y2: 52 })).toBe(false);   // above the apex
-        expect(arcCrossesBox(arc, { x1: 90, x2: 110, y1: 80, y2: 90 })).toBe(false);   // inside the arc, under its curve
-        expect(arcCrossesBox(arc, { x1: 40, x2: 60, y1: 80, y2: 99 })).toBe(true);     // across a foot
-    });
-});
-
-describe("placeArcLabels", () => {
-    const big = { cx: 100, rx: 80, ry: 40, base: 100 };      // apex y 60
-    const small = { cx: 60, rx: 20, ry: 9, base: 100 };      // apex y 91, under the big arc's left side
-    const box = (p, w, fs = 10) => ({ x1: p.x - w / 2, x2: p.x + w / 2, y1: p.y - fs * 0.8, y2: p.y + fs * 0.25 });
-    it("keeps a label just above its own apex when nothing is in the way", () => {
-        const [p] = placeArcLabels([{ x: 100, apexY: 60, width: 30 }], [big]);
-        expect(p.y).toBeLessThan(60); expect(p.y).toBeGreaterThan(54); expect(p.leader).toBe(false);
-        expect(arcCrossesBox(big, box(p, 30))).toBe(false);
-    });
-    it("moves a label off another arc's stroke", () => {
-        const [, p] = placeArcLabels([{ x: 100, apexY: 60, width: 30 }, { x: 60, apexY: 91, width: 40 }], [big, small]);
-        expect(p).not.toBeNull();
-        expect(arcCrossesBox(big, box(p, 40))).toBe(false);
-        expect(arcCrossesBox(small, box(p, 40))).toBe(false);
-    });
-    it("leaves out, or keeps on request, a label with no clear place", () => {
-        const wall = Array.from({ length: 40 }, (_, k) => ({ cx: 100, rx: 200, ry: 2 + k * 2.5, base: 100 }));   // arcs every 2.5 px
-        expect(placeArcLabels([{ x: 100, apexY: 98, width: 30 }], wall, { top: 0, shifts: [0] })).toEqual([null]);
-        expect(placeArcLabels([{ x: 100, apexY: 98, width: 30 }], wall, { top: 0, shifts: [0], fallback: "keep" })[0]).not.toBeNull();
-    });
-    it("does not depend on the input order", () => {
-        const l = [{ x: 100, apexY: 60, width: 30, text: "a" }, { x: 60, apexY: 91, width: 40, text: "b" }, { x: 70, apexY: 91, width: 40, text: "c" }];
-        const a = placeArcLabels(l, [big, small]), b = placeArcLabels([l[2], l[0], l[1]], [big, small]);
-        expect([b[1], b[2], b[0]]).toEqual(a);
     });
 });

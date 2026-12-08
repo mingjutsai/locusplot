@@ -3,7 +3,7 @@ import {
     DEFAULT_LD_BREAKS, DEFAULT_LD_COLORS, NO_LD_COLOR, REF_COLOR,
     clampRegion, formatMb, ldColor, linear, packGenes, ticks, zoomRegion,
 } from "./scale.js";
-import { anchorMid, arcGeometry, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, setShapes, weightScale } from "./geometry.js";
+import { anchorMid, arcGeometry, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale } from "./geometry.js";
 import { downloadBlob, printSize, serializeSvg, svgToPngBlob } from "./export.js";
 
 // Regional association plot of one GWAS locus, drawn as SVG.
@@ -371,20 +371,11 @@ const LocusPlot = forwardRef(function LocusPlot({
         const single = t.legend && !groups.length && t.legendLabel ? [t.legendLabel] : [];
         const strokeOf = (a) => a.color || (has(a.group) ? groupColor(a.group) : t.color || ARC_COLORS[0]);
         const geoms = items.map((a) => arcGeometry(x(anchorMid(a.from)), x(anchorMid(a.to)), base, contentH - 4));
-        // labels at the apex of each arc (t.showLabels; text from a.text). By default (t.labelAvoidArcs !== false) a label
-        // is moved up, and if needed sideways, until it crosses neither another label nor any arc of the track;
-        // t.labelFallback = "keep" keeps a label that finds no clear place instead of leaving it out, and a label that
-        // ended away from its arc gets a thin leader line (t.labelLeaders !== false).
+        // labels at the apex of each arc (t.showLabels; text from a.text), moved up where they would overlap
         const labelled = t.showLabels ? items.map((a, j) => ({ a, j })).filter(({ a, j }) => has(a.text) && geoms[j].apex[0] >= M.left && geoms[j].apex[0] <= width - M.right) : [];
-        const lw = (a) => estimateTextWidth(a.text, F(10), 0.64);   // widths and line height allow for fonts wider and taller than Arial
         // labels must stay inside the track's own area (from below the title down to the baseline)
-        const lp = t.labelAvoidArcs === false
-            ? placeLabels(labelled.map(({ a, j }) => ({ x: geoms[j].apex[0], y: geoms[j].apex[1] - 4, width: lw(a), text: String(a.text) })),
-                F(10) * 1.5, 6, { top: L.contentTop + F(10) }).map((y, k) => (y === null ? null : { x: geoms[labelled[k].j].apex[0], y, leader: false }))
-            : placeArcLabels(labelled.map(({ a, j }) => ({ x: geoms[j].apex[0], apexY: geoms[j].apex[1], width: lw(a), text: String(a.text) })),
-                geoms.map((g) => ({ cx: g.apex[0], rx: g.rx, ry: g.ry, base })),
-                { lineHeight: F(10) * 1.5, fontSize: F(10), gap: 6, top: L.contentTop + F(10), fallback: t.labelFallback || "drop" });
-        const ly = lp.map((v) => (v ? v.y : null));
+        const ly = placeLabels(labelled.map(({ a, j }) => ({ x: geoms[j].apex[0], y: geoms[j].apex[1] - 4, width: estimateTextWidth(a.text, F(10), 0.64), text: String(a.text) })),
+            F(10) * 1.5, 6, { top: L.contentTop + F(10) });   // widths and line height allow for fonts wider and taller than Arial
         let legendCursor = legendX;
         return (
             <>
@@ -421,15 +412,9 @@ const LocusPlot = forwardRef(function LocusPlot({
             </g>
             {ly.some((v) => v !== null) ? (
                 <g style={moving} data-layer="arc-labels" fontSize={F(10)} textAnchor="middle" pointerEvents="none">
-                    {labelled.map(({ a, j }, k) => (lp[k] === null ? null : (
-                        <g key={a.id ?? j}>
-                            {lp[k].leader && t.labelLeaders !== false ? (
-                                <line x1={geoms[j].apex[0]} y1={geoms[j].apex[1] - 1} x2={lp[k].x} y2={lp[k].y + F(10) * 0.25 + 1}
-                                    stroke={strokeOf(a)} strokeWidth="0.6" strokeOpacity="0.8" data-layer="label-leader" />
-                            ) : null}
-                            <text x={lp[k].x} y={lp[k].y} fill={strokeOf(a)}
-                                stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{a.text}</text>
-                        </g>
+                    {labelled.map(({ a, j }, k) => (ly[k] === null ? null : (
+                        <text key={a.id ?? j} x={geoms[j].apex[0]} y={ly[k]} fill={strokeOf(a)}
+                            stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{a.text}</text>
                     )))}
                 </g>
             ) : null}
