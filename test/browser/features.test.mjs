@@ -71,8 +71,8 @@ const fig = await p.evaluate(() => {
     const axis = document.querySelector('[data-layer="x-axis"]').getBBox(), genes = document.querySelector('[data-layer="genes"]').getBBox();
     return {
         assoc: q('[data-layer="association"]').length, legend: q('[data-layer="legend"]').length, pip: q('[data-layer="pip"]').length,
-        arcs: q('[data-layer="arcs"] > g').length, labels: q('[data-layer="arc-labels"] > text').map((t) => t.textContent),
-        labelBoxes: q('[data-layer="arc-labels"] > text').map((t) => { const r = t.getBBox(); return [r.x, r.y, r.width, r.height]; }),
+        arcs: q('[data-layer="arcs"] > g').length, labels: q('[data-layer="arc-labels"] text').map((t) => t.textContent),
+        labelBoxes: q('[data-layer="arc-labels"] text').map((t) => { const r = t.getBBox(); return [r.x, r.y, r.width, r.height]; }),
         markers: q('[data-layer="markers"] path').length, markerText: q('[data-layer="markers"] text').map((t) => t.textContent),
         tssEm: q('[data-layer="tss"][data-emphasis]').length, tssLabel: q('[data-layer="tss"] text').map((t) => t.textContent),
         panel: document.querySelector('[data-layer="panel-label"]')?.textContent, title: document.querySelector('[data-layer="title"]')?.textContent,
@@ -87,6 +87,19 @@ ok("figure: arcs of the gene; labels on the high-confidence ones, each text once
 const overlap = (a, c) => a[0] < c[0] + c[2] && c[0] < a[0] + a[2] && a[1] < c[1] + c[3] && c[1] < a[1] + a[3];
 const clashes = fig.labelBoxes.reduce((n, a, i) => n + fig.labelBoxes.slice(i + 1).filter((c) => overlap(a, c)).length, 0);
 ok("figure: arc labels do not overlap", clashes === 0, `${clashes} overlapping pairs`);
+// 0.3.1: no label box is crossed by any arc stroke (checked on a grid of points inside each box with isPointInStroke)
+const crossings = await p.evaluate(() => {
+    const paths = [...document.querySelectorAll('[data-layer="arcs"] > g > path:not([data-export="skip"])')];
+    let n = 0;
+    for (const tx of document.querySelectorAll('[data-layer="arc-labels"] text')) {
+        const r = tx.getBBox();
+        const pts = [];
+        for (let i = 1; i < 8; i += 1) for (let j = 1; j < 4; j += 1) pts.push([r.x + (r.width * i) / 8, r.y + (r.height * j) / 4]);
+        if (paths.some((pa) => { const sw = pa.getAttribute("stroke-width"); return pts.some(([x, y]) => { const q = new DOMPoint(x, y); return pa.isPointInStroke(q); }); })) n += 1;
+    }
+    return n;
+});
+ok("figure: no arc label is crossed by an arc (0.3.1)", crossings === 0, `${crossings} labels crossed`);
 ok("figure: variant marker with its label", fig.markers === 1 && /PIP/.test(fig.markerText[0] || ""), fig.markerText.join(", "));
 ok("figure: TSS in contact emphasised; its label drawn once where marks are close", fig.tssEm >= 1 && fig.tssLabel.includes("TSS in contact") && fig.tssLabel.length < fig.tssEm, `${fig.tssEm} emphasised, ${fig.tssLabel.length} labels`);
 ok("figure: panel letter, title, arc legend, axis below the genes", fig.panel === "c" && /^IGF1R/.test(fig.title || "") && fig.arcLegend >= 1 && fig.axisBelowGenes, fig.title);

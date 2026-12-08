@@ -154,3 +154,77 @@ export function placeLabels(labels, lineHeight = 11, gap = 4, { top = -Infinity,
     }
     return ys;
 }
+
+/**
+ * Vertical extent (smallest and largest y) of a half-ellipse arc over the horizontal interval [x1, x2], or null when
+ * the arc does not reach that interval. The arc is { cx, rx, ry, base } as drawn by arcGeometry (it rises from `base`).
+ */
+export function arcSpanOver(arc, x1, x2) {
+    const lo = Math.max(x1, arc.cx - arc.rx), hi = Math.min(x2, arc.cx + arc.rx);
+    if (lo > hi) return null;
+    const yAt = (x) => { const u = (x - arc.cx) / arc.rx; return arc.base - arc.ry * Math.sqrt(Math.max(0, 1 - u * u)); };
+    const near = Math.min(Math.max(arc.cx, lo), hi);                       // the highest point of the arc in the interval
+    const far = Math.abs(lo - arc.cx) > Math.abs(hi - arc.cx) ? lo : hi;   // the lowest point
+    return [yAt(near), yAt(far)];
+}
+
+/**
+ * Whether the stroke of an arc passes through a box { x1, x2, y1, y2 } (y1 < y2, screen coordinates), allowing
+ * `pad` pixels for the stroke width. A box that lies inside the arc, under its curve, does not touch it.
+ */
+export function arcCrossesBox(arc, box, pad = 1.5) {
+    const s = arcSpanOver(arc, box.x1, box.x2);
+    if (!s) return false;
+    return s[0] <= box.y2 + pad && s[1] >= box.y1 - pad;
+}
+
+/**
+ * Place arc labels so that they overlap neither one another nor any arc stroke. `labels` are
+ * { x, apexY, width, text?, arc? } in pixels: x is the preferred centre (the apex of the label's own arc), apexY the
+ * y of that apex, width the estimated text width. `arcs` are all arcs of the track as { cx, rx, ry, base }, including
+ * the unlabelled ones. A label's text baseline starts just above its own apex and moves up by `step` until its box is
+ * clear; if it would rise above `top`, the same is tried at horizontal shifts of the centre (`shifts`, multiples of the
+ * label width, nearest first). A label still without a clear position is left out (fallback "drop", the default) or
+ * kept at its first position (fallback "keep"). Labels with the same text whose centres are within `mergePx` are drawn
+ * once. Labels are placed from the lowest apex upward, ties by x, so the result does not depend on the input order.
+ * Returns, in input order, { x, y, leader } or null; `leader` is true when the label ended more than `leaderAfter`
+ * pixels above or beside its apex, so that a thin line can connect them.
+ */
+export function placeArcLabels(labels, arcs, {
+    lineHeight = 11, fontSize = 10, gap = 4, top = -Infinity, mergePx = 6, step, pad = 1.5,
+    shifts = [0, -0.6, 0.6, -1.2, 1.2], fallback = "drop", leaderAfter,
+} = {}) {
+    const ascent = fontSize * 0.8, descent = fontSize * 0.25;
+    const dy = step ?? Math.max(2, lineHeight / 3);
+    const leaderMin = leaderAfter ?? lineHeight;
+    const order = labels.map((l, i) => i).sort((a, b) => labels[b].apexY - labels[a].apexY || labels[a].x - labels[b].x || a - b);
+    const placed = [];
+    const out = new Array(labels.length).fill(null);
+    const boxOf = (x, y, w) => ({ x1: x - w / 2, x2: x + w / 2, y1: y - ascent, y2: y + descent });
+    const clear = (x, y, w) => {
+        const b = boxOf(x, y, w);
+        if (placed.some((p) => b.x1 < p.x2 + gap && b.x2 > p.x1 - gap && b.y1 < p.y2 && b.y2 > p.y1)) return false;
+        return !arcs.some((a) => arcCrossesBox(a, b, pad));
+    };
+    for (const i of order) {
+        const l = labels[i];
+        if (l.text !== undefined && placed.some((p) => p.text === l.text && Math.abs(p.cx - l.x) <= mergePx)) continue;
+        const y0 = l.apexY - descent - pad - 1;   // text baseline just above the label's own apex
+        let pos = null;
+        for (const s of shifts) {
+            const x = l.x + s * l.width;
+            for (let y = y0; y - ascent >= top; y -= dy) {
+                if (clear(x, y, l.width)) { pos = { x, y }; break; }
+            }
+            if (pos) break;
+        }
+        if (!pos) {
+            if (fallback !== "keep") continue;
+            pos = { x: l.x, y: Math.max(y0, top + ascent) };
+        }
+        const b = boxOf(pos.x, pos.y, l.width);
+        placed.push({ ...b, cx: l.x, text: l.text });
+        out[i] = { x: pos.x, y: pos.y, leader: l.apexY - b.y2 > leaderMin || Math.abs(pos.x - l.x) > l.width / 2 };
+    }
+    return out;
+}
