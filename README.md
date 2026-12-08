@@ -9,7 +9,8 @@ React and never fetches data itself.
 ![Heel bone mineral density at the RSPO3 locus, with credible sets, candidate elements and cis-regulatory interactions in osteoblasts](docs/example.png)
 
 Status: 0.3.0, not yet published to npm. It draws the locus pages of the
-[MSK 3D Epigenome Atlas](https://3dgenome.hsl.harvard.edu).
+[MSK 3D Epigenome Atlas](https://3dgenome.hsl.harvard.edu), and the atlas manuscript draws its figure panels of loci
+(Fig. 6) with the static renderer and print export of a pinned release (`v0.3.0`).
 
 ## What it draws
 
