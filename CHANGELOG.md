@@ -2,6 +2,20 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.1 (2026-12-08)
+
+Changed
+- Arc labels avoid arc strokes as well as other labels: each label starts above its own arc's apex and moves up, then
+  sideways, until its box is crossed by no arc of the track (`placeArcLabels`, `arcCrossesBox`, `arcSpanOver`). A
+  label moved away from its arc gets a thin leader line. In 0.3.0 two labels of the IGF1R example panel sat on other
+  arcs. Label boxes are now one line height tall, so fonts taller than the estimate (DejaVu Sans in Firefox) still clear.
+
+Added
+- Arc-track options `labelAvoidArcs` (default true; false gives the 0.3.0 placement), `labelFallback` ("drop", the
+  default, or "keep") and `labelLeaders` (default true).
+- Tests: unit tests of the arc/box collision rule and the placement; a browser check (Chromium, Firefox) that no label
+  of the figure panel is crossed by an arc.
+
 ## 0.3.0 (2026-12-08)
 
 Added
