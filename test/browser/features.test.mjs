@@ -104,6 +104,12 @@ ok("figure: no arc label is crossed by an arc (0.3.1)", crossings === 0, `${cros
 ok("figure: variant marker with its label", fig.markers === 1 && /PIP/.test(fig.markerText[0] || ""), fig.markerText.join(", "));
 ok("figure: TSS in contact emphasised; its label drawn once where marks are close", fig.tssEm >= 1 && fig.tssLabel.includes("TSS in contact") && fig.tssLabel.length < fig.tssEm, `${fig.tssEm} emphasised, ${fig.tssLabel.length} labels`);
 ok("figure: panel letter, title, arc legend, axis below the genes", fig.panel === "c" && /^IGF1R/.test(fig.title || "") && fig.arcLegend >= 1 && fig.axisBelowGenes, fig.title);
+// 0.3.2: maxArcHeight 0.6 caps the arcs of the figure track at 60% of its drawing height (track height 90, of which
+// 4 px are kept free above the arcs, so 0.6 x 86 px; without the cap the long arcs reach 86 px)
+const arcH = await p.evaluate(() => [...document.querySelectorAll('[data-layer="arcs"] > g > path:first-child')].map((e) => e.getBBox().height));
+const capPx = 0.6 * (90 - 4);
+ok("figure: maxArcHeight caps every arc (0.3.2)", arcH.length > 0 && Math.max(...arcH) <= capPx + 1.5 && arcH.filter((h) => h > capPx - 1.5).length >= 1,
+    `tallest ${Math.max(...arcH).toFixed(1)} px of a ${capPx.toFixed(0)} px cap; ${arcH.filter((h) => h > capPx - 1.5).length} arcs at the cap`);
 await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_figure_Ap-LM_L0225.png` });
 
 // ---- static rendering in Node equals the browser export of the same props

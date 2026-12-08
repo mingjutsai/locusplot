@@ -129,6 +129,9 @@ export interface ArcTrack extends TrackBase<Arc> {
     labelFallback?: "drop" | "keep";
     /** thin line from a label that was moved away to the apex of its arc (default true) */
     labelLeaders?: boolean;
+    /** cap on arc height: up to 1 a fraction of the track's drawing height, above 1 pixels; arcs that would rise
+     *  higher are flattened, leaving room for labels above long arcs (default: no cap) */
+    maxArcHeight?: number;
     /** always show the legend (groups, or `legendLabel` for a track without groups) */
     legend?: boolean;
     legendLabel?: string;
@@ -278,6 +281,7 @@ export declare function zoomRegion(region: [number, number], factor: number, cen
 
 export declare function markerPath(shape: string, x: number, y: number, r: number): string;
 export declare function setShapes<T>(ids: T[], shapes?: string[]): Map<T, string>;
+export declare function arcHeightLimit(room: number, maxArcHeight?: number | null): number;
 export declare function arcGeometry(x1: number, x2: number, baseline: number, maxHeight: number, minHeight?: number): { d: string; rx: number; ry: number; apex: [number, number] };
 export declare function anchorMid(anchor: Anchor): number;
 export declare function weightScale(weights: Array<number | null | undefined>, domain?: [number, number], fallback?: number): (weight: number | null | undefined) => number;

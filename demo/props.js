@@ -43,7 +43,7 @@ export function figureProps(data, { gene = (data.topGenes || [])[0], panelLabel 
         variants: [], showAssociation: false, showPip: false, maxGeneRows: 2, panelLabel,
         title: `${gene}: interactions of candidate elements with its promoters (${data.cell})`,
         tracks: [
-            { type: "arcs", id: "fig-arcs", title: "", height: 90, showLabels: true, legend: true,
+            { type: "arcs", id: "fig-arcs", title: "", height: 90, showLabels: true, legend: true, maxArcHeight: 0.6,
               colors: { "high confidence": "#b2182b", standard: "#2166ac" },
               // label the high-confidence interactions only, so that the panel stays readable
               arcs: arcs.map((a) => (a.group === "high confidence" ? { ...a, text: `${Number(a.weight).toFixed(2)}× expected` } : a)) },

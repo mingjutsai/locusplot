@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcSpanOver, estimateTextWidth, placeArcLabels, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
+    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcHeightLimit, arcSpanOver, estimateTextWidth, placeArcLabels, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
 } from "../src/geometry.js";
 
 describe("arcGeometry", () => {
@@ -175,5 +175,37 @@ describe("placeArcLabels", () => {
         const l = [{ x: 100, apexY: 60, width: 30, text: "a" }, { x: 60, apexY: 91, width: 40, text: "b" }, { x: 70, apexY: 91, width: 40, text: "c" }];
         const a = placeArcLabels(l, [big, small]), b = placeArcLabels([l[2], l[0], l[1]], [big, small]);
         expect([b[1], b[2], b[0]]).toEqual(a);
+    });
+});
+
+describe("arcHeightLimit (maxArcHeight)", () => {
+    it("leaves the room unchanged without a cap", () => {
+        expect(arcHeightLimit(86)).toBe(86);
+        expect(arcHeightLimit(86, null)).toBe(86);
+        expect(arcHeightLimit(86, 0)).toBe(86);
+        expect(arcHeightLimit(86, -3)).toBe(86);
+    });
+    it("reads a number up to 1 as a fraction and a larger one as pixels, never above the room", () => {
+        expect(arcHeightLimit(100, 0.6)).toBeCloseTo(60);
+        expect(arcHeightLimit(100, 1)).toBe(100);
+        expect(arcHeightLimit(100, 40)).toBe(40);
+        expect(arcHeightLimit(100, 400)).toBe(100);
+    });
+    it("flattens long arcs and leaves short arcs as they were", () => {
+        const cap = arcHeightLimit(86, 0.5);                     // 43 px
+        expect(arcGeometry(0, 1000, 100, cap).ry).toBeCloseTo(43);
+        expect(arcGeometry(0, 1000, 100, 86).ry).toBe(86);
+        expect(arcGeometry(100, 140, 100, cap).ry).toBeCloseTo(arcGeometry(100, 140, 100, 86).ry);
+    });
+    it("gives a label above a capped long arc a place next to its apex", () => {
+        const room = 86, base = 100, top = 10;
+        const long = arcGeometry(0, 600, base, room), capped = arcGeometry(0, 600, base, arcHeightLimit(room, 0.6));
+        const arcs = (g) => [{ cx: g.apex[0], rx: g.rx, ry: g.ry, base }];
+        const free = placeArcLabels([{ x: capped.apex[0], apexY: capped.apex[1], width: 60 }], arcs(capped), { top });
+        expect(free[0]).not.toBeNull();
+        expect(free[0].leader).toBe(false);
+        expect(free[0].y).toBeLessThan(capped.apex[1]);
+        // without the cap the apex is at the top of the track and the label has no room above it
+        expect(long.apex[1]).toBeLessThan(top + 10 * 0.8 + 6);
     });
 });

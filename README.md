@@ -1,5 +1,7 @@
 # locusplot
 
+[![npm](https://img.shields.io/npm/v/locusplot)](https://www.npmjs.com/package/locusplot) DOI: [TBD: DOI]
+
 A regional association plot for GWAS loci, as a React component. Association statistics, fine-mapping results,
 annotation tracks supplied by the host page and genes are drawn as SVG on one shared axis. The plot can be saved as
 print-ready SVG or PNG (size in mm, resolution in dpi, embedded fonts), and the same drawing can be rendered in Node
@@ -8,9 +10,9 @@ React and never fetches data itself.
 
 ![Heel bone mineral density at the RSPO3 locus, with credible sets, candidate elements and cis-regulatory interactions in osteoblasts](docs/example.png)
 
-Status: 0.3.0, not yet published to npm. It draws the locus pages of the
+Status: 0.3.2, published on npm. It draws the locus pages of the
 [MSK 3D Epigenome Atlas](https://3dgenome.hsl.harvard.edu), and the atlas manuscript draws its figure panels of loci
-(Fig. 6) with the static renderer and print export of a pinned release (`v0.3.0`).
+(Fig. 6) with the static renderer and print export of a pinned release.
 
 ## What it draws
 
@@ -34,7 +36,7 @@ plot has focus: arrow keys pan, `+` and `-` zoom, `0` shows the whole locus. Eac
 ## Install
 
 ```bash
-npm install locusplot      # [TBD: not published yet; until then build from this repository]
+npm install locusplot
 ```
 
 React 18 or later is a peer dependency (React DOM too, for static rendering). The package ships the component as
@@ -142,13 +144,15 @@ Arc track:
 ```ts
 { type: "arcs", title, arcs: [{ from, to, label?, text?, weight?, group?, color? }], weightDomain?: [number, number],
   showLabels?: boolean, labelAvoidArcs?: boolean, labelFallback?: "drop" | "keep", labelLeaders?: boolean,
+  maxArcHeight?: number,
   legend?: boolean, legendLabel?: string, opacity?: number, lineWidth?: number }
 ```
 
 `from` and `to` are positions or `[start, end]` pairs; an arc joins the midpoints. `weight` is mapped to line
 opacity and width over the range of the track's weights, or over `weightDomain` (`opacity` and `lineWidth` fix
 them instead). Groups get a legend on the title row (`legend: true` forces it; `legendLabel` names a track without
-groups). Arcs are half ellipses whose height grows with their length up to the track height. With `showLabels`,
+groups). Arcs are half ellipses whose height grows with their length up to the track height, or up to
+`maxArcHeight` (a fraction of the track height up to 1, pixels above 1); longer arcs are then flattened. With `showLabels`,
 each arc's `text` is written at its apex in the arc's colour. A label is moved up, and if needed sideways, until it
 crosses neither another label nor the stroke of any arc of the track (a label may sit inside a larger arc, under its
 curve); a label that ends away from its arc gets a thin leader line to the apex (`labelLeaders: false` turns these
@@ -249,7 +253,9 @@ Recipes:
   `panelLabel`, `showLegend: false` when the legend is drawn once elsewhere;
 - interactions of several cell types: one arc track with `group` = cell type and `colors`, or one track per cell type;
 - the gene a variant is linked to: `highlightGenes`, and its TSS in contact as `{ pos, emphasis: true, label }`;
-- a small association panel: `compact`.
+- a small association panel: `compact`;
+- labels above long arcs: an arc spanning most of the window otherwise reaches the top of its track and leaves no room
+  for a label above it; `maxArcHeight: 0.6` flattens such arcs to 60% of the track height so their labels fit.
 
 The layout is deterministic: no random ids, genes and intervals are ordered by position (ties by name or id), and
 labels are placed by fixed rules.
@@ -257,7 +263,7 @@ labels are placed by fixed rules.
 ## Other exports
 
 Scale helpers `linear`, `ticks`, `ldColor`, `packGenes`, `clampRegion`, `zoomRegion`, `formatMb`; geometry helpers
-`arcGeometry`, `packIntervals`, `markerPath`, `setShapes`, `leadVariants`, `weightScale`, `anchorMid`.
+`arcGeometry`, `arcHeightLimit`, `packIntervals`, `markerPath`, `setShapes`, `leadVariants`, `weightScale`, `anchorMid`.
 
 ## How it compares with LocusZoom.js
 
@@ -344,7 +350,9 @@ genes from GENCODE v29 with the TSS of every transcript, candidate elements and 
 
 ## Cite
 
-See [CITATION.cff](CITATION.cff). [TBD: DOI of the archived release and the atlas paper]
+Please cite the archived release you used; the metadata are in [CITATION.cff](CITATION.cff), from which GitHub shows
+"Cite this repository" and Zenodo describes each archived release. DOI: [TBD: DOI of the archived release]. The atlas
+paper: [TBD].
 
 ## Contributing
 

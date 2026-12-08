@@ -64,6 +64,18 @@ export function arcGeometry(x1, x2, baseline, maxHeight, minHeight = 5) {
     };
 }
 
+/**
+ * Height available to arcs in a track. `room` is the track's drawing height in pixels; `maxArcHeight` caps it: a
+ * number up to 1 is a fraction of `room`, a larger number is pixels; missing, zero or negative values leave `room`
+ * unchanged. Arcs keep growing with their span up to this height and are flattened beyond it, which leaves space
+ * above long arcs for labels.
+ */
+export function arcHeightLimit(room, maxArcHeight) {
+    if (maxArcHeight === null || maxArcHeight === undefined || !(maxArcHeight > 0)) return room;
+    const cap = maxArcHeight <= 1 ? room * maxArcHeight : maxArcHeight;
+    return Math.max(1, Math.min(room, cap));
+}
+
 /** Midpoint of an anchor given as a position or as a [start, end] pair. */
 export const anchorMid = (a) => (Array.isArray(a) ? (a[0] + a[1]) / 2 : a);
 

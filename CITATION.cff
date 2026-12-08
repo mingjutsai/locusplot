@@ -6,11 +6,16 @@ authors:
   - family-names: Tsai
     given-names: Ming-Ju
     # orcid: "[TBD]"
-version: 0.3.1
-# date-released: "[TBD]"
+version: 0.3.2
+date-released: "2026-12-08"
 # doi: "[TBD]"
 license: MIT
 repository-code: "https://github.com/mingjutsai/locusplot"
+url: "https://www.npmjs.com/package/locusplot"
+abstract: >-
+  A regional association plot for GWAS loci as a React component: association statistics, fine-mapping results,
+  annotation tracks (intervals, arcs, markers) and genes on one axis, saved as print-ready SVG or PNG and rendered in
+  Node without a browser for figures. No runtime dependencies besides React.
 keywords:
   - GWAS
   - fine-mapping

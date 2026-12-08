@@ -2,6 +2,18 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.2 (2026-12-08)
+
+Added
+- `maxArcHeight` on arc tracks caps the height of the arcs: a number up to 1 is a fraction of the track's drawing
+  height, a larger number is pixels; arcs that would rise higher are flattened. Long arcs then leave room above them
+  for labels. Same in the browser and in static rendering. Helper `arcHeightLimit`.
+- README: npm badge and install from npm; "Cite" points to CITATION.cff, which Zenodo reads for archived releases.
+
+Changed
+- CITATION.cff: version, release date, abstract and npm URL.
+- `examples/fig6c.mjs` and `docs/figure_panel.*` use `maxArcHeight` so the labels of long arcs sit above them.
+
 ## 0.3.1 (2026-12-08)
 
 Changed
