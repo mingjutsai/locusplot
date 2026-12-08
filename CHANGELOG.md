@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
+
+## 0.3.0 (2026-12-08)
 
 Added
 - Print export: `widthMm` / `widthIn` give the SVG a physical size (viewBox stays in plot pixels); `dpi` sets the
@@ -28,7 +30,7 @@ Changed
 - The demo data carry the TSS of every transcript and start each interaction at the TSS in contact; the demo's props
   are built by `demo/props.js`, shared with the tests and the example.
 
-## 0.2.0
+## 0.2.0 (2026-12-07)
 
 Added
 - Saving the current view as SVG or PNG: toolbar buttons (`exportButtons`, `fileName`) and a ref with `toSVG()`,
@@ -52,6 +54,6 @@ Changed
 - The demo shows three loci with credible sets, candidate elements and interactions from the MSK 3D Epigenome
   Atlas; `scripts/fetch_demo_data.py` rebuilds the demo data.
 
-## 0.1.0
+## 0.1.0 (2026-12-06)
 
 First version: association, fine-mapping and gene panels; pan, zoom, tooltip, selection.
