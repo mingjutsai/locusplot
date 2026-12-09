@@ -2,6 +2,33 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.3 (2026-12-09)
+
+Fixed
+- Arc labels were left out in low tracks although there was room for them: the plot passed the track's baseline
+  limit to `placeArcLabels`, which compares it with the top of the label box, so in a 44 px track with capped arcs
+  (Fig. 6c of the MSK 3D Epigenome Atlas manuscript) the first position above the apex already counted as too high.
+  The default `labelFallback: "drop"` now places them; "keep" is no longer needed there.
+- A TSS label (and TSS marks) could run into the gene name in the row above (TTC23's "TSS in contact" into LRRC28 in
+  an atlas download). `packGenes` takes the band drawn above each gene (`upperBp`) and keeps it clear of the names in
+  the row above, and a name clear of the band of the row below; across rows the drawn extents are compared without the
+  spacing padding (`nameInsetBp`). Without `upperBp` the packing is unchanged.
+- Lead-variant labels could sit on other points (rs74394067 and rs7095115 in Fig. 6b). They are now placed by
+  `placePointLabels`: eight positions around the point at growing distances, then the nearest free place in the panel
+  with a leader line, never on another point, label or legend box; same in the browser and in static rendering.
+- React keys of points are unique when variants without an id share a position (several alleles at one site), which
+  gave key warnings.
+
+Added
+- `placePointLabels`; `packGenes` options `upperBp` and `nameInsetBp`; `?spec=<name>` on the demo page plots the props
+  in `demo/data/spec_<name>.json` (the two Fig. 6 panels and the TSS-label case are included).
+- Tests: unit tests for the three fixes (including the Fig. 6c geometry); browser checks in Chromium and Firefox that
+  the Fig. 6c labels are drawn and crossed by no arc, that no TSS label overlaps a gene name, and that no lead-variant
+  label covers a point, another label or a legend; static rendering of the three cases equals the browser export.
+
+Changed
+- Lead-variant label boxes cover the font's full height (DejaVu Sans in Firefox included); docs/example*.png retaken.
+
 ## 0.3.2 (2026-12-08)
 
 Added

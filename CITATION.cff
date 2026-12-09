@@ -6,16 +6,13 @@ authors:
   - family-names: Tsai
     given-names: Ming-Ju
     # orcid: "[TBD]"
-version: 0.3.2
-date-released: "2026-12-08"
+version: 0.3.3
+date-released: "2026-12-09"
 doi: "10.5281/zenodo.24987404"
 identifiers:
   - type: doi
     value: "10.5281/zenodo.24987404"
     description: "All versions (resolves to the latest)"
-  - type: doi
-    value: "10.5281/zenodo.24987405"
-    description: "Version 0.3.2"
 license: MIT
 repository-code: "https://github.com/mingjutsai/locusplot"
 url: "https://www.npmjs.com/package/locusplot"

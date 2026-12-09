@@ -275,7 +275,8 @@ export declare function linear(domain: [number, number], range: [number, number]
 export declare function ticks(lo: number, hi: number, count?: number): number[];
 export declare function ldColor(r2: number | null | undefined, isRef?: boolean, breaks?: number[], colors?: string[]): string;
 export declare function formatMb(pos: number, span: number): string;
-export declare function packGenes<T extends { start: number; end: number }>(genes: T[], labelBp?: (gene: T) => number, gapBp?: number): { genes: Array<T & { row: number }>; rows: number };
+/** upperBp (0.3.3): intervals in bp drawn above the gene line (TSS marks and labels), kept clear of the row above. */
+export declare function packGenes<T extends { start: number; end: number }>(genes: T[], labelBp?: (gene: T) => number, gapBp?: number, upperBp?: ((gene: T) => Array<[number, number]>) | null, nameInsetBp?: number): { genes: Array<T & { row: number }>; rows: number };
 export declare function clampRegion(region: [number, number], limits: [number, number], minSpan?: number): [number, number];
 export declare function zoomRegion(region: [number, number], factor: number, center?: number): [number, number];
 
@@ -305,6 +306,12 @@ export declare function placeArcLabels(labels: Array<{ x: number; apexY: number;
     lineHeight?: number; fontSize?: number; gap?: number; top?: number; mergePx?: number; step?: number; pad?: number;
     shifts?: number[]; fallback?: "drop" | "keep"; leaderAfter?: number;
 }): Array<{ x: number; y: number; leader: boolean } | null>;
+/** Labels beside points that cover no other point, label or obstacle (0.3.3). */
+export declare function placePointLabels(labels: Array<{ x: number; y: number; r: number; width: number; text?: string }>,
+    points: Array<{ x: number; y: number; r: number }>, options?: {
+    fontSize?: number; gap?: number; offset?: number; rings?: number; halo?: number; gridStep?: number;
+    bounds?: { x1: number; y1: number; x2: number; y2: number }; obstacles?: Array<{ x1: number; y1: number; x2: number; y2: number }>;
+}): Array<{ x: number; y: number; anchor: "start" | "end" | "middle"; leader: boolean; clear: boolean; box: { x1: number; x2: number; y1: number; y2: number } }>;
 export declare function pngSize(width: number, height: number, scale?: number): { width: number; height: number };
 export declare function serializeSvg(svg: SVGSVGElement, options?: ExportOptions): string;
 export declare function svgToPngBlob(svgText: string, width: number, height: number, scale?: number, dpi?: number): Promise<Blob>;

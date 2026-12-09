@@ -3,7 +3,7 @@ import {
     DEFAULT_LD_BREAKS, DEFAULT_LD_COLORS, NO_LD_COLOR, REF_COLOR,
     clampRegion, formatMb, ldColor, linear, packGenes, ticks, zoomRegion,
 } from "./scale.js";
-import { anchorMid, arcGeometry, arcHeightLimit, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, setShapes, weightScale } from "./geometry.js";
+import { anchorMid, arcGeometry, arcHeightLimit, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, placePointLabels, setShapes, weightScale } from "./geometry.js";
 import { downloadBlob, printSize, serializeSvg, svgToPngBlob } from "./export.js";
 
 // Regional association plot of one GWAS locus, drawn as SVG.
@@ -182,10 +182,34 @@ const LocusPlot = forwardRef(function LocusPlot({
     const GENE_ROW = (hasTss ? 30 : 24) + (F(11) - 11);
     const geneTop = cursor + (hasTss ? 24 : 16) + (tssLabels ? F(10) + 2 : 0);
 
+    // TSS marks of a gene and which of their labels are drawn: one line of labels, a label that would overlap one
+    // already placed is left out, so a repeated text ("TSS in contact" on several close TSSs) appears once. Used both
+    // for drawing and for packing gene rows, so that the packing sees exactly what is drawn.
+    const tssWidth = (label) => estimateTextWidth(label, F(10), 0.64);
+    const tssLayout = (g) => {
+        const marks = normalizeTss(g.tss);
+        const withLabel = marks.map((ts, k) => k).filter((k) => marks[k].label);
+        const placed = placeLabels(withLabel.map((k) => ({ x: x(marks[k].pos), y: 0, width: tssWidth(marks[k].label), text: marks[k].label })),
+            F(10) * 1.5, 6, { top: 0, mergePx: Infinity });
+        const drawn = marks.map(() => false); withLabel.forEach((k, i) => { drawn[k] = placed[i] !== null; });
+        return { marks, drawn };
+    };
     const packed = useMemo(() => {
         const vis = genes.filter((g) => g.end >= rs && g.start <= re);
-        return packGenes(vis, (g) => (g.name.length * CHAR_PX * fontScale + 14) * bpPerPx, 6 * bpPerPx);
-    }, [genes, rs, re, bpPerPx, fontScale]);
+        // what is drawn above a gene's line (TSS marks and their labels) reaches into the row
+        // above, so the packing keeps it clear of the names and bodies of the genes there (0.3.3)
+        const upper = (g) => {
+            if (!g.tss || !g.tss.length) return [];
+            const { marks, drawn } = tssLayout(g);
+            const d = g.strand === "-" ? -1 : 1;   // the mark's flag points along the strand (about 8 px)
+            return marks.flatMap((ts, k) => {
+                const iv = [d > 0 ? [ts.pos - 2 * bpPerPx, ts.pos + 8 * bpPerPx] : [ts.pos - 8 * bpPerPx, ts.pos + 2 * bpPerPx]];
+                if (drawn[k]) { const h = tssWidth(ts.label) / 2 * bpPerPx; iv.push([ts.pos - h, ts.pos + h]); }
+                return iv;
+            });
+        };
+        return packGenes(vis, (g) => (g.name.length * CHAR_PX * fontScale + 14) * bpPerPx, 6 * bpPerPx, upper, 7 * bpPerPx);
+    }, [genes, rs, re, bpPerPx, fontScale, width]); // eslint-disable-line react-hooks/exhaustive-deps
     const shownGenes = packed.genes.filter((g) => g.row < geneRowLimit);
     const hiddenGenes = packed.genes.length - shownGenes.length;
     const geneRows = Math.min(Math.max(1, packed.rows), geneRowLimit);
@@ -195,6 +219,13 @@ const LocusPlot = forwardRef(function LocusPlot({
 
     const color = (v) => ldColor(v.r2, v.ref, ldBreaks, ldColors);
     const key = (v) => v.id || `${v.pos}`;
+    // React keys of the points: unique even when variants without an id share a position (several alleles; 0.3.3)
+    const pointKeys = useMemo(() => {
+        const m = new WeakMap(), seen = new Map();
+        for (const v of variants) { const k = key(v), n = seen.get(k) || 0; seen.set(k, n + 1); m.set(v, n ? `${k}~${n}` : k); }
+        return m;
+    }, [variants]); // eslint-disable-line react-hooks/exhaustive-deps
+    const pkey = (v) => pointKeys.get(v) ?? key(v);
     const emphasis = (name) => {
         if (!highlightGenes) return null;
         const e = Array.isArray(highlightGenes) ? (highlightGenes.includes(name) ? true : null) : highlightGenes[name];
@@ -321,12 +352,12 @@ const LocusPlot = forwardRef(function LocusPlot({
     const uid = `lp${useId().replace(/[^A-Za-z0-9]/g, "")}`;
     const point = (v, y, r = pointRadius) => {
         if (v.ref) {
-            return <path key={key(v)} d={diamond(x(v.pos), y, r * 1.6)} fill={color(v)} stroke={has(v.cs) ? "#111" : "#fff"} strokeWidth={has(v.cs) ? 1 : 0.6} />;
+            return <path key={pkey(v)} d={diamond(x(v.pos), y, r * 1.6)} fill={color(v)} stroke={has(v.cs) ? "#111" : "#fff"} strokeWidth={has(v.cs) ? 1 : 0.6} />;
         }
         if (has(v.cs)) {
-            return <path key={key(v)} d={markerPath(shapes.get(v.cs), x(v.pos), y, r * 1.35)} fill={color(v)} stroke="#111" strokeWidth="0.9" data-set={String(v.cs)} />;
+            return <path key={pkey(v)} d={markerPath(shapes.get(v.cs), x(v.pos), y, r * 1.35)} fill={color(v)} stroke="#111" strokeWidth="0.9" data-set={String(v.cs)} />;
         }
-        return <circle key={key(v)} cx={x(v.pos)} cy={y} r={r} fill={color(v)} fillOpacity="0.9" />;
+        return <circle key={pkey(v)} cx={x(v.pos)} cy={y} r={r} fill={color(v)} fillOpacity="0.9" />;
     };
     const frame = (t, h) => <rect x={M.left} y={t} width={plotW} height={h} fill="none" stroke={GRID} />;
     const yAxis = (scale, values, label, t, h, fmt = (d) => d) => (
@@ -358,6 +389,24 @@ const LocusPlot = forwardRef(function LocusPlot({
         </g>
     );
     const marked = highlighted.size ? inView.filter(isHighlighted) : [];
+    // labels of lead variants, placed around their points so that they cover no other point, label or legend (0.3.3)
+    const markerR = (v) => (v.ref ? pointRadius * 1.6 : has(v.cs) ? pointRadius * 1.35 * 1.2 : pointRadius);
+    const legendBoxes = showLegend ? [
+        { x1: M.left + 8, y1: top.assoc + 8, x2: M.left + 8 + legendW, y2: top.assoc + 8 + legendItems.length * legendRow + 22 * fontScale },
+        ...(setIds.length ? [{ x1: M.left + 16 + legendW, y1: top.assoc + 8, x2: M.left + 16 + legendW + setLegendW,
+            y2: top.assoc + 8 + (setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale }] : []),
+    ] : [];
+    const leadLabels = useMemo(() => {
+        if (!showAssociation || !leads.size) return [];
+        const inV = visible.filter((v) => v.pos >= rs && v.pos <= re);
+        const pts = inV.map((v) => ({ x: x(v.pos), y: yA(v.logP || 0), r: markerR(v) }));
+        const ls = [...leads.values()].filter((v) => v.pos >= rs && v.pos <= re)
+            .map((v) => ({ v, px: x(v.pos), py: yA(v.logP || 0), r: markerR(v) }));
+        const placed = placePointLabels(
+            ls.map((l) => ({ x: l.px, y: l.py, r: l.r, width: estimateTextWidth(l.v.label || l.v.id, F(11), 0.62), text: String(l.v.label || l.v.id) })),
+            pts, { fontSize: F(11), bounds: { x1: M.left + 2, y1: top.assoc + 2, x2: width - M.right - 2, y2: top.assoc + assocH - 2 }, obstacles: legendBoxes });
+        return ls.map((l, k) => ({ ...l, p: placed[k] }));
+    }, [visible, leads, rs, re, width, yMax, assocH, fontScale, showAssociation, showLegend, setIds, headH, pointRadius]); // eslint-disable-line react-hooks/exhaustive-deps
     const btn = { font: FONT, minWidth: 24, height: 22, border: "1px solid #bbb", background: "#fff", borderRadius: 3, cursor: "pointer", padding: "0 5px" };
 
     const drawArcs = (L) => {
@@ -379,13 +428,15 @@ const LocusPlot = forwardRef(function LocusPlot({
         // ended away from its arc gets a thin leader line (t.labelLeaders !== false).
         const labelled = t.showLabels ? items.map((a, j) => ({ a, j })).filter(({ a, j }) => has(a.text) && geoms[j].apex[0] >= M.left && geoms[j].apex[0] <= width - M.right) : [];
         const lw = (a) => estimateTextWidth(a.text, F(10), 0.64);   // widths and line height allow for fonts wider and taller than Arial
-        // labels must stay inside the track's own area (from below the title down to the baseline)
+        // labels must stay inside the track's own area (from below the title down to the baseline). placeLabels limits
+        // the text baseline, placeArcLabels the top edge of the label box (0.3.3: it was given the baseline limit too,
+        // which left out labels that fitted between a capped arc and the top of a low track)
         const lp = t.labelAvoidArcs === false
             ? placeLabels(labelled.map(({ a, j }) => ({ x: geoms[j].apex[0], y: geoms[j].apex[1] - 4, width: lw(a), text: String(a.text) })),
                 F(10) * 1.5, 6, { top: L.contentTop + F(10) }).map((y, k) => (y === null ? null : { x: geoms[labelled[k].j].apex[0], y, leader: false }))
             : placeArcLabels(labelled.map(({ a, j }) => ({ x: geoms[j].apex[0], apexY: geoms[j].apex[1], width: lw(a), text: String(a.text) })),
                 geoms.map((g) => ({ cx: g.apex[0], rx: g.rx, ry: g.ry, base })),
-                { lineHeight: F(10) * 1.5, fontSize: F(10), gap: 6, top: L.contentTop + F(10), fallback: t.labelFallback || "drop" });
+                { lineHeight: F(10) * 1.5, fontSize: F(10), gap: 6, top: L.contentTop, fallback: t.labelFallback || "drop" });
         const ly = lp.map((v) => (v ? v.y : null));
         let legendCursor = legendX;
         return (
@@ -527,14 +578,23 @@ const LocusPlot = forwardRef(function LocusPlot({
                     {yAxis(yA, ticks(0, yMax, 6), "−log10 P", top.assoc, assocH)}
                     {significance ? <line x1={M.left} x2={width - M.right} y1={yA(significance)} y2={yA(significance)} stroke="#999" strokeDasharray="5 4" /> : null}
                     <g clipPath={`url(#${uid}a)`}><g style={moving} data-layer="association">{visible.map((v) => point(v, yA(v.logP || 0)))}</g></g>
-                    {leads.size ? (
+                    {leadLabels.length ? (
                         <g clipPath={`url(#${uid}a)`}>
                             <g style={moving} data-layer="labels" fontSize={F(11)} fill="#111" pointerEvents="none">
-                                {[...leads.values()].filter((v) => v.pos >= rs - pad && v.pos <= re + pad).map((v) => {
-                                    const px = x(v.pos), right = px < width - M.right - 90 * fontScale;
+                                {leadLabels.map(({ v, px, py, r, p }) => {
+                                    // a label moved beyond the first ring of positions gets a thin line to its point
+                                    const bx = Math.max(p.box.x1, Math.min(px, p.box.x2)), by = Math.max(p.box.y1, Math.min(py, p.box.y2));
+                                    const len = Math.hypot(bx - px, by - py) || 1;
+                                    // texts stay direct children of the layer, as in 0.3.2; a leader line is drawn just before its text
                                     return (
-                                        <text key={key(v)} x={px + (right ? 8 : -8)} y={Math.max(top.assoc + F(11), yA(v.logP || 0) - 6)} textAnchor={right ? "start" : "end"}
-                                            stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v.label || v.id}</text>
+                                        <React.Fragment key={pkey(v)}>
+                                            {p.leader ? (
+                                                <line x1={px + (bx - px) / len * (r + 1)} y1={py + (by - py) / len * (r + 1)} x2={bx} y2={by}
+                                                    stroke="#555" strokeWidth="0.7" data-layer="label-leader" />
+                                            ) : null}
+                                            <text x={p.x} y={p.y} textAnchor={p.anchor} data-label-clear={p.clear ? undefined : "0"}
+                                                stroke="#fff" strokeWidth="3" paintOrder="stroke" strokeLinejoin="round">{v.label || v.id}</text>
+                                        </React.Fragment>
                                     );
                                 })}
                             </g>
@@ -621,13 +681,8 @@ const LocusPlot = forwardRef(function LocusPlot({
                                     <rect key={i} x={x(s)} y={y - 4} width={Math.max(1, x(e) - x(s))} height="8" fill={stroke} fillOpacity={g.exons ? 1 : 0.25} />
                                 ))}
                                 {(() => {
-                                    const marks = normalizeTss(g.tss);
-                                    // one line of TSS labels: a label that would overlap one already placed is left out, so
-                                    // a repeated text ("TSS in contact" on several close TSSs) appears once
-                                    const withLabel = marks.map((ts, k) => k).filter((k) => marks[k].label);
-                                    const placedY = placeLabels(withLabel.map((k) => ({ x: x(marks[k].pos), y: y - 19, width: estimateTextWidth(marks[k].label, F(10), 0.64), text: marks[k].label })),
-                                        F(10) * 1.5, 6, { top: y - 19, mergePx: Infinity });
-                                    const ty = marks.map(() => null); withLabel.forEach((k, i) => { ty[k] = placedY[i]; });
+                                    const { marks, drawn } = tssLayout(g);
+                                    const ty = marks.map((ts, k) => (drawn[k] ? y - 19 : null));
                                     return marks.map((ts, k) => {
                                         const d = dir || 1, c = ts.color || (ts.emphasis ? EMPHASIS : stroke), lw = ts.emphasis ? 2 : 1, hgt = ts.emphasis ? 15 : 12;
                                         return (

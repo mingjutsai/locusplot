@@ -41,16 +41,38 @@ export function formatMb(pos, span) {
 
 /**
  * Assign genes to rows so that genes (with their labels) on one row do not overlap.
- * `width(gene)` gives the label width in base pairs at the current zoom. Returns [{...gene, row}] and the row count.
+ * `labelBp(gene)` gives the width of the gene's name in base pairs at the current zoom, with any padding wanted between
+ * neighbours on one row (`nameInsetBp` of it on each side); the name is centred under the gene. `upperBp(gene)`
+ * (optional) gives what is drawn above the gene's line, as [start, end] intervals in base pairs: TSS marks and their
+ * labels. That band reaches up into the row above, to the height of the gene names there (not of
+ * the gene bodies), so a gene is not put in a row whose upper band would overlap the name of a gene in the row above,
+ * nor in a row where its own name would overlap the upper band of a gene in the row below (0.3.3). Without `upperBp`
+ * the packing is the same as before. Genes are taken by start (ties by end and name), each in the first row that fits.
+ * Returns [{...gene, row}] and the row count.
  */
-export function packGenes(genes, labelBp = () => 0, gapBp = 0) {
-    const rows = [];
+export function packGenes(genes, labelBp = () => 0, gapBp = 0, upperBp = null, nameInsetBp = 0) {
+    const rows = [];   // per row: end of the last gene (with its name and upper band), the names and the upper bands
     const out = [];
+    // across rows the drawn extents are compared as they are: the padding that `labelBp` adds around a name for spacing
+    // on its own row (`nameInsetBp` on each side) and the gap do not apply
+    const hit = (list, iv) => list.some((b) => iv[0] < b[1] && b[0] < iv[1]);
     for (const g of [...genes].sort((a, b) => a.start - b.start || a.end - b.end || String(a.name).localeCompare(String(b.name)))) {
-        const lo = Math.min(g.start, (g.start + g.end) / 2 - labelBp(g) / 2);
-        const hi = Math.max(g.end, (g.start + g.end) / 2 + labelBp(g) / 2);
-        let r = rows.findIndex((end) => lo > end + gapBp);
-        if (r === -1) { r = rows.length; rows.push(hi); } else rows[r] = hi;
+        const mid = (g.start + g.end) / 2, name = [mid - labelBp(g) / 2, mid + labelBp(g) / 2];
+        const nameDrawn = [name[0] + nameInsetBp, name[1] - nameInsetBp];
+        const upper = upperBp ? (upperBp(g) || []).filter((iv) => iv && iv[1] >= iv[0]) : [];
+        const lo = Math.min(g.start, name[0], ...upper.map((iv) => iv[0])), hi = Math.max(g.end, name[1], ...upper.map((iv) => iv[1]));
+        const fits = (r) => {
+            const row = rows[r];
+            if (row && !(lo > row.end + gapBp)) return false;
+            if (upper.length && r > 0 && rows[r - 1] && upper.some((iv) => hit(rows[r - 1].names, iv))) return false;
+            if (rows[r + 1] && hit(rows[r + 1].upper, nameDrawn)) return false;
+            return true;
+        };
+        let r = 0;
+        while (!fits(r)) r += 1;
+        while (rows.length <= r) rows.push(null);
+        if (!rows[r]) rows[r] = { end: -Infinity, names: [], upper: [] };
+        rows[r].end = hi; rows[r].names.push(nameDrawn); rows[r].upper.push(...upper);
         out.push({ ...g, row: r });
     }
     return { genes: out, rows: rows.length };
