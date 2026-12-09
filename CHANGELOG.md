@@ -2,6 +2,27 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.4 (2026-12-09)
+
+Fixed
+- Gene names of genes cut by the window edge: a name is drawn centred on the visible part of its gene and is now also
+  kept inside the plot area (`keepInside`), so it is no longer cut at the edge (for example `← THEMIS` at the right
+  edge of the RSPO3 locus). TSS labels are kept inside the plot the same way.
+- Gene-row packing now uses the drawn position of each name (`packGenes` option `nameAt`), not the centre of the whole
+  gene. With 0.3.3 a name drawn near the edge could run into a TSS label of the row below that the packing believed to
+  be clear (in the atlas, TTC23's "TSS in contact" under the LRRC28 name at the Ap-LM_L0225 locus, myoblasts).
+- With TSS labels, gene rows are 4 px taller so that a label clears the exons of the gene in the row above.
+- The width estimate used to keep names inside the plot allows for the strand arrows and an emphasis label, and for
+  wide fallback fonts (measured up to 0.71 em regular and 0.74 em bold in Chromium and Firefox).
+
+Added
+- `keepInside(center, width, lo, hi)`; `packGenes(..., { nameAt })`.
+- Tests: unit tests for genes cut at the left and right edges with and without TSS labels and for `keepInside`; a
+  static-rendering test of the atlas case at three widths; a browser sweep (Chromium and Firefox) over every demo
+  locus and spec asserting that no gene-panel text overlaps other text or a gene body and that none leaves the plot
+  area; the Ap-LM_L0225 case in the static-versus-browser equivalence test. Demo specs `edge_genes_ApLM_L0225` and
+  `edge_genes_ApLM_L0225_narrow`.
+
 ## 0.3.3 (2026-12-09)
 
 Fixed

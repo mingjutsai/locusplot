@@ -3,7 +3,7 @@ import {
     DEFAULT_LD_BREAKS, DEFAULT_LD_COLORS, NO_LD_COLOR, REF_COLOR,
     clampRegion, formatMb, ldColor, linear, packGenes, ticks, zoomRegion,
 } from "./scale.js";
-import { anchorMid, arcGeometry, arcHeightLimit, estimateTextWidth, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, placePointLabels, setShapes, weightScale } from "./geometry.js";
+import { anchorMid, arcGeometry, arcHeightLimit, estimateTextWidth, keepInside, leadVariants, markerPath, normalizeTss, packIntervals, placeArcLabels, placeLabels, placePointLabels, setShapes, weightScale } from "./geometry.js";
 import { downloadBlob, printSize, serializeSvg, svgToPngBlob } from "./export.js";
 
 // Regional association plot of one GWAS locus, drawn as SVG.
@@ -177,39 +177,68 @@ const LocusPlot = forwardRef(function LocusPlot({
         cursor = contentTop + contentH + 4;
         return { t, i, key, closed, items, rows, titleY, contentTop, contentH };
     });
+    const emphasis = (name) => {
+        if (!highlightGenes) return null;
+        const e = Array.isArray(highlightGenes) ? (highlightGenes.includes(name) ? true : null) : highlightGenes[name];
+        if (!e) return null;
+        if (e === true) return { color: EMPHASIS };
+        return typeof e === "string" ? { color: e } : { color: e.color || EMPHASIS, label: e.label };
+    };
+
     const hasTss = genes.some((g) => g.tss && g.tss.length);
     const tssLabels = genes.some((g) => (g.tss || []).some((x) => typeof x === "object" && x.label));
-    const GENE_ROW = (hasTss ? 30 : 24) + (F(11) - 11);
+    // with TSS labels the rows are 4 px taller, so that a label (drawn above its gene's TSS marks) clears the exons of the
+    // gene in the row above (0.3.4)
+    const GENE_ROW = (hasTss ? 30 : 24) + (tssLabels ? 4 : 0) + (F(11) - 11);
     const geneTop = cursor + (hasTss ? 24 : 16) + (tssLabels ? F(10) + 2 : 0);
 
     // TSS marks of a gene and which of their labels are drawn: one line of labels, a label that would overlap one
     // already placed is left out, so a repeated text ("TSS in contact" on several close TSSs) appears once. Used both
     // for drawing and for packing gene rows, so that the packing sees exactly what is drawn.
     const tssWidth = (label) => estimateTextWidth(label, F(10), 0.64);
+    // A label is centred on its mark but kept inside the plot area (labelX, in pixels; 0.3.4).
+    const plotLo = M.left, plotHi = width - M.right;
     const tssLayout = (g) => {
         const marks = normalizeTss(g.tss);
+        const labelX = marks.map((ts) => (ts.label ? keepInside(x(ts.pos), tssWidth(ts.label), plotLo, plotHi) : null));
         const withLabel = marks.map((ts, k) => k).filter((k) => marks[k].label);
-        const placed = placeLabels(withLabel.map((k) => ({ x: x(marks[k].pos), y: 0, width: tssWidth(marks[k].label), text: marks[k].label })),
+        const placed = placeLabels(withLabel.map((k) => ({ x: labelX[k], y: 0, width: tssWidth(marks[k].label), text: marks[k].label })),
             F(10) * 1.5, 6, { top: 0, mergePx: Infinity });
         const drawn = marks.map(() => false); withLabel.forEach((k, i) => { drawn[k] = placed[i] !== null; });
-        return { marks, drawn };
+        return { marks, drawn, labelX };
     };
+    // Gene names: the text drawn under the gene, its estimated width, and its centre in pixels: centred on the part of
+    // the gene inside the window and kept inside the plot area. The packing uses the same position (0.3.4).
+    const geneLabel = (g, em) => `${g.strand === "-" ? "← " : ""}${g.name}${g.strand === "+" ? " →" : ""}${em?.label ? ` (${em.label})` : ""}`;
+    // per em: italic names with arrows measured up to 0.71 (regular) and 0.74 (bold) of the font size in Chromium and
+    // Firefox with DejaVu Sans, the widest fallback font; the estimate errs on the wide side
+    const geneLabelWidth = (g, em) => estimateTextWidth(geneLabel(g, em), F(11), em ? 0.76 : 0.72);
+    const geneNameX = (g, em) => keepInside((Math.max(x(g.start), plotLo) + Math.min(x(g.end), plotHi)) / 2, geneLabelWidth(g, em), plotLo, plotHi);
+    const toBp = (px) => rs + (px - plotLo) * bpPerPx;
     const packed = useMemo(() => {
         const vis = genes.filter((g) => g.end >= rs && g.start <= re);
         // what is drawn above a gene's line (TSS marks and their labels) reaches into the row
         // above, so the packing keeps it clear of the names and bodies of the genes there (0.3.3)
         const upper = (g) => {
             if (!g.tss || !g.tss.length) return [];
-            const { marks, drawn } = tssLayout(g);
+            const { marks, drawn, labelX } = tssLayout(g);
             const d = g.strand === "-" ? -1 : 1;   // the mark's flag points along the strand (about 8 px)
             return marks.flatMap((ts, k) => {
                 const iv = [d > 0 ? [ts.pos - 2 * bpPerPx, ts.pos + 8 * bpPerPx] : [ts.pos - 8 * bpPerPx, ts.pos + 2 * bpPerPx]];
-                if (drawn[k]) { const h = tssWidth(ts.label) / 2 * bpPerPx; iv.push([ts.pos - h, ts.pos + h]); }
+                if (drawn[k]) { const h = tssWidth(ts.label) / 2; iv.push([toBp(labelX[k] - h), toBp(labelX[k] + h)]); }
                 return iv;
             });
         };
-        return packGenes(vis, (g) => (g.name.length * CHAR_PX * fontScale + 14) * bpPerPx, 6 * bpPerPx, upper, 7 * bpPerPx);
-    }, [genes, rs, re, bpPerPx, fontScale, width]); // eslint-disable-line react-hooks/exhaustive-deps
+        // the name is placed where it is drawn (centre geneNameX), with the width estimate the packing has always used for
+        // spacing (6.6 px per character of the name and its emphasis label, padded by 7 px on each side for its own row);
+        // the wider estimate above only keeps the text inside the plot
+        const nameAt = (g) => {
+            const em = emphasis(g.name), c = geneNameX(g, em);
+            const h = `${g.name}${em?.label ? ` (${em.label})` : ""}`.length * CHAR_PX * fontScale / 2;
+            return [toBp(c - h), toBp(c + h)];
+        };
+        return packGenes(vis, (g) => (g.name.length * CHAR_PX * fontScale + 14) * bpPerPx, 6 * bpPerPx, upper, 7 * bpPerPx, { nameAt });
+    }, [genes, rs, re, bpPerPx, fontScale, width, highlightGenes]); // eslint-disable-line react-hooks/exhaustive-deps
     const shownGenes = packed.genes.filter((g) => g.row < geneRowLimit);
     const hiddenGenes = packed.genes.length - shownGenes.length;
     const geneRows = Math.min(Math.max(1, packed.rows), geneRowLimit);
@@ -226,14 +255,6 @@ const LocusPlot = forwardRef(function LocusPlot({
         return m;
     }, [variants]); // eslint-disable-line react-hooks/exhaustive-deps
     const pkey = (v) => pointKeys.get(v) ?? key(v);
-    const emphasis = (name) => {
-        if (!highlightGenes) return null;
-        const e = Array.isArray(highlightGenes) ? (highlightGenes.includes(name) ? true : null) : highlightGenes[name];
-        if (!e) return null;
-        if (e === true) return { color: EMPHASIS };
-        return typeof e === "string" ? { color: e } : { color: e.color || EMPHASIS, label: e.label };
-    };
-
     // ---- interaction
     const local = (e) => {
         const b = wrap.current.getBoundingClientRect();
@@ -670,7 +691,7 @@ const LocusPlot = forwardRef(function LocusPlot({
                         const dir = g.strand === "-" ? -1 : g.strand === "+" ? 1 : 0;
                         const chevrons = [];
                         if (dir && b - a > 50) for (let cx = a + 20; cx < b - 10; cx += 40) chevrons.push(cx);
-                        const label = `${g.strand === "-" ? "← " : ""}${g.name}${g.strand === "+" ? " →" : ""}`;
+                        const label = geneLabel(g, em);
                         return (
                             <g key={`${g.name}:${g.start}`} data-gene={g.name} data-emphasis={em ? "1" : undefined}>
                                 <line x1={a} x2={b} y1={y} y2={y} stroke={stroke} strokeWidth={em ? 2.4 : 1.5} />
@@ -681,21 +702,21 @@ const LocusPlot = forwardRef(function LocusPlot({
                                     <rect key={i} x={x(s)} y={y - 4} width={Math.max(1, x(e) - x(s))} height="8" fill={stroke} fillOpacity={g.exons ? 1 : 0.25} />
                                 ))}
                                 {(() => {
-                                    const { marks, drawn } = tssLayout(g);
+                                    const { marks, drawn, labelX } = tssLayout(g);
                                     const ty = marks.map((ts, k) => (drawn[k] ? y - 19 : null));
                                     return marks.map((ts, k) => {
                                         const d = dir || 1, c = ts.color || (ts.emphasis ? EMPHASIS : stroke), lw = ts.emphasis ? 2 : 1, hgt = ts.emphasis ? 15 : 12;
                                         return (
                                             <g key={ts.pos} data-layer="tss" data-emphasis={ts.emphasis ? "1" : undefined}>
                                                 <path d={`M${x(ts.pos)},${y - 4}V${y - hgt}h${5 * d}m${-2.5 * d},-2.5l${2.5 * d},2.5l${-2.5 * d},2.5`} fill="none" stroke={c} strokeWidth={lw} />
-                                                {ts.label && ty[k] !== null ? <text x={x(ts.pos)} y={ty[k]} fontSize={F(10)} textAnchor="middle" fill={c}>{ts.label}</text> : null}
+                                                {ts.label && ty[k] !== null ? <text x={labelX[k]} y={ty[k]} fontSize={F(10)} textAnchor="middle" fill={c}>{ts.label}</text> : null}
                                             </g>
                                         );
                                     });
                                 })()}
-                                <text x={(Math.max(a, M.left) + Math.min(b, width - M.right)) / 2} y={y + 5 + F(11)} textAnchor="middle" fontSize={F(11)} fontStyle="italic"
-                                    fontWeight={em ? "bold" : "normal"} fill={em ? em.color : "#222"}>
-                                    {label}{em?.label ? ` (${em.label})` : ""}
+                                <text x={geneNameX(g, em)} y={y + 5 + F(11)} textAnchor="middle" fontSize={F(11)} fontStyle="italic"
+                                    fontWeight={em ? "bold" : "normal"} fill={em ? em.color : "#222"} data-gene-name="1">
+                                    {label}
                                 </text>
                                 {interactive ? (
                                     <rect x={a} y={y - 8} width={Math.max(4, b - a)} height={26} fill="#000" fillOpacity="0" data-export="skip"

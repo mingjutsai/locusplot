@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
+import { keepInside,
     SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcHeightLimit, arcSpanOver, estimateTextWidth, placeArcLabels, placePointLabels, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
 } from "../src/geometry.js";
 
@@ -281,4 +281,13 @@ describe("placePointLabels", () => {
         const a = placePointLabels(ls, pts), b = placePointLabels([...ls].reverse(), [...pts].reverse()).reverse();
         expect(b.map((o) => [o.x, o.y, o.anchor])).toEqual(a.map((o) => [o.x, o.y, o.anchor]));
     });
+});
+
+describe("keepInside (0.3.4)", () => {
+    it("leaves a label that fits where it is", () => expect(keepInside(500, 100, 56, 1082)).toBe(500));
+    it("moves a label inward at the right and left edges", () => {
+        expect(keepInside(1070, 100, 56, 1082)).toBe(1032);
+        expect(keepInside(60, 100, 56, 1082)).toBe(106);
+    });
+    it("centres a label wider than the range on the range", () => expect(keepInside(10, 2000, 56, 1082)).toBe(569));
 });

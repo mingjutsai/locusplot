@@ -129,6 +129,13 @@ export function leadVariants(variants) {
 export const estimateTextWidth = (text, fontSize = 11, perEm = 0.55) => String(text ?? "").length * fontSize * perEm;
 
 /**
+ * Centre for a label of `width` that should be centred on `center` but kept inside [lo, hi] (the plot area): it moves
+ * inward at the edges; a label wider than the range is centred on the range (0.3.4).
+ */
+export const keepInside = (center, width, lo, hi) =>
+    (width >= hi - lo ? (lo + hi) / 2 : Math.min(Math.max(center, lo + width / 2), hi - width / 2));
+
+/**
  * TSS marks of a gene, given as positions or as { pos, label?, emphasis?, color? }; returns objects sorted by
  * position with duplicates removed (an emphasised entry wins over a plain one at the same position).
  */
