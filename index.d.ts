@@ -276,7 +276,8 @@ export declare function ticks(lo: number, hi: number, count?: number): number[];
 export declare function ldColor(r2: number | null | undefined, isRef?: boolean, breaks?: number[], colors?: string[]): string;
 export declare function formatMb(pos: number, span: number): string;
 /** upperBp (0.3.3): intervals in bp drawn above the gene line (TSS marks and labels), kept clear of the row above. */
-export declare function packGenes<T extends { start: number; end: number }>(genes: T[], labelBp?: (gene: T) => number, gapBp?: number, upperBp?: ((gene: T) => Array<[number, number]>) | null, nameInsetBp?: number): { genes: Array<T & { row: number }>; rows: number };
+/** `nameAt` (0.3.4): the interval [start, end] in bp where a gene's name is drawn; without it the name is centred on the gene. */
+export declare function packGenes<T extends { start: number; end: number }>(genes: T[], labelBp?: (gene: T) => number, gapBp?: number, upperBp?: ((gene: T) => Array<[number, number]>) | null, nameInsetBp?: number, options?: { nameAt?: ((gene: T) => [number, number]) | null }): { genes: Array<T & { row: number }>; rows: number };
 export declare function clampRegion(region: [number, number], limits: [number, number], minSpan?: number): [number, number];
 export declare function zoomRegion(region: [number, number], factor: number, center?: number): [number, number];
 
@@ -297,6 +298,8 @@ export declare function setPngDpi(png: Uint8Array, dpi: number): Uint8Array;
 export declare function pngDpi(png: Uint8Array): number | null;
 export declare function pngDimensions(png: Uint8Array): { width: number; height: number };
 export declare function estimateTextWidth(text: unknown, fontSize?: number, perEm?: number): number;
+/** Centre for a label of `width` centred on `center` but kept inside [lo, hi]; wider than the range: centred on it (0.3.4). */
+export declare function keepInside(center: number, width: number, lo: number, hi: number): number;
 export declare function normalizeTss(tss: Array<number | TssMark> | undefined): TssMark[];
 export declare function placeLabels(labels: Array<{ x: number; y: number; width: number; text?: string }>, lineHeight?: number, gap?: number, options?: { top?: number; mergePx?: number }): Array<number | null>;
 export interface ArcBox { cx: number; rx: number; ry: number; base: number }

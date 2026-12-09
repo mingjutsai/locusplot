@@ -279,8 +279,10 @@ thing, and the result does not depend on the input order.
   distances; in a dense cloud, the nearest free place in the panel, with a leader line. A label never covers another
   point, another label or a legend box; one that finds no free place at all is still drawn, marked
   `data-label-clear="0"`.
-- **Gene rows** (`packGenes(genes, labelBp, gapBp, upperBp, nameInsetBp)`): with `upperBp`, the TSS marks and labels
-  drawn above a gene are kept clear of the names in the row above.
+- **Gene rows** (`packGenes(genes, labelBp, gapBp, upperBp, nameInsetBp, { nameAt })`): with `upperBp`, the TSS marks
+  and labels drawn above a gene are kept clear of the names in the row above; with `nameAt` (0.3.4) each name is taken
+  where it is drawn. A gene cut by the window edge has its name centred on the visible part and kept inside the plot
+  area (`keepInside`), and TSS labels are kept inside the same way.
 
 ## How it compares with LocusZoom.js
 
@@ -295,9 +297,9 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 [toolbar widgets](https://github.com/statgen/locuszoom/blob/develop/esm/components/toolbar/widgets.js),
 [npm](https://www.npmjs.com/package/locuszoom)).
 
-| | LocusZoom.js 0.14.0 | locusplot 0.3.0 |
+| | LocusZoom.js 0.14.0 | locusplot 0.3.4 |
 |---|---|---|
-| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.0, not yet on npm |
+| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.4, on npm (`npm install locusplot`), archived on Zenodo |
 | Runtime dependencies | d3 5, `@hapi/topo`, `gwas-credible-sets`, `just-clone`, `tabix-reader` | none (React as a peer dependency) |
 | Integration | plugin configured by a layout object; draws into a DOM node | React component configured by props |
 | Where data come from | data adapters that fetch from web services (association, LD, genes, recombination, GWAS Catalog) or Tabix files; custom adapters can be written | the host passes arrays; the component makes no requests |

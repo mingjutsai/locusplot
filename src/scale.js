@@ -50,15 +50,24 @@ export function formatMb(pos, span) {
  * the packing is the same as before. Genes are taken by start (ties by end and name), each in the first row that fits.
  * Returns [{...gene, row}] and the row count.
  */
-export function packGenes(genes, labelBp = () => 0, gapBp = 0, upperBp = null, nameInsetBp = 0) {
+export function packGenes(genes, labelBp = () => 0, gapBp = 0, upperBp = null, nameInsetBp = 0, { nameAt = null } = {}) {
     const rows = [];   // per row: end of the last gene (with its name and upper band), the names and the upper bands
     const out = [];
     // across rows the drawn extents are compared as they are: the padding that `labelBp` adds around a name for spacing
     // on its own row (`nameInsetBp` on each side) and the gap do not apply
     const hit = (list, iv) => list.some((b) => iv[0] < b[1] && b[0] < iv[1]);
     for (const g of [...genes].sort((a, b) => a.start - b.start || a.end - b.end || String(a.name).localeCompare(String(b.name)))) {
-        const mid = (g.start + g.end) / 2, name = [mid - labelBp(g) / 2, mid + labelBp(g) / 2];
-        const nameDrawn = [name[0] + nameInsetBp, name[1] - nameInsetBp];
+        // `nameAt(g)` gives the interval where the name is actually drawn (for a gene cut by the window edge the name
+        // is centred on the visible part and kept inside the plot; 0.3.4); without it the name is centred on the gene
+        let name, nameDrawn;
+        if (nameAt) {
+            nameDrawn = nameAt(g);
+            name = [nameDrawn[0] - nameInsetBp, nameDrawn[1] + nameInsetBp];
+        } else {
+            const mid = (g.start + g.end) / 2;
+            name = [mid - labelBp(g) / 2, mid + labelBp(g) / 2];
+            nameDrawn = [name[0] + nameInsetBp, name[1] - nameInsetBp];
+        }
         const upper = upperBp ? (upperBp(g) || []).filter((iv) => iv && iv[1] >= iv[0]) : [];
         const lo = Math.min(g.start, name[0], ...upper.map((iv) => iv[0])), hi = Math.max(g.end, name[1], ...upper.map((iv) => iv[1]));
         const fits = (r) => {

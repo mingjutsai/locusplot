@@ -169,6 +169,41 @@ for (const [name, query] of [["Fig. 6b (DKK1)", "spec=fig6b_DKK1"], ["eBMD_L0356
     if (name.startsWith("Fig")) await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_033_fig6b.png` });
 }
 
+// ---- 0.3.4: genes cut by the window edge, and a sweep over every demo locus and spec: in the gene panel no text box
+// (gene name, TSS label) overlaps another text box or a gene body, and no text runs out of the plot area
+const genePanel = async () => p.evaluate(() => {
+    const svg = document.querySelector("svg[role=img]");
+    const W = Number(svg.getAttribute("width")) || svg.viewBox.baseVal.width;
+    const lo = 56, hi = W - 18;   // plot area (M.left, width - M.right)
+    const box = (e) => { const b = e.getBBox(); return [b.x, b.y, b.width, b.height]; };
+    const gid = (e) => { const g = e.closest("[data-gene]"); return g ? g.getAttribute("data-gene") + ":" + [...g.parentNode.children].indexOf(g) : ""; };
+    const texts = [...document.querySelectorAll('[data-layer="genes"] [data-gene] > text, [data-layer="genes"] [data-layer="tss"] text')].map((e) => ({ b: box(e), g: gid(e), t: e.textContent }));
+    const bodies = [...document.querySelectorAll('[data-layer="genes"] [data-gene] > line, [data-layer="genes"] [data-gene] > rect:not([data-export="skip"])')]
+        .map((e) => { const b = box(e); const x0 = Math.max(b[0], lo), x1 = Math.min(b[0] + b[2], hi); return { b: [x0, b[1], x1 - x0, b[3]], g: gid(e) }; })
+        .filter((o) => o.b[2] > 0);
+    return { texts, bodies, lo, hi };
+});
+const sweep = [
+    ["Ap-LM_L0225 window cut at both ends (atlas bug, 1100 px)", "spec=edge_genes_ApLM_L0225"],
+    ["Ap-LM_L0225 window cut at both ends (760 px)", "spec=edge_genes_ApLM_L0225_narrow"],
+    ["TSS label spec", "spec=tss_labels"], ["Fig. 6b", "spec=fig6b_DKK1"], ["Fig. 6c", "spec=fig6c_DKK1"],
+    ["eBMD_L0356", "locus=eBMD_L0356&fixed=900"], ["Ap-LM_L0363", "locus=Ap-LM_L0363&fixed=900"], ["Ap-LM_L0225", "locus=Ap-LM_L0225&fixed=900"],
+    ["eBMD_L0356 narrow", "locus=eBMD_L0356&fixed=640"], ["Ap-LM_L0225 figure", "locus=Ap-LM_L0225&figure=1&fixed=640"], ["Ap-LM_L0363 plain", "locus=Ap-LM_L0363&fixed=900&plain=1"],
+];
+for (const [name, query] of sweep) {
+    await open(query);
+    const r = await genePanel();
+    let tt = 0, tb = 0, outside = 0; const ex = [];
+    r.texts.forEach((a, i) => r.texts.slice(i + 1).forEach((c) => { if (inter(a.b, c.b, 0.5)) { tt += 1; ex.push(`${a.t}/${c.t}`); } }));
+    for (const a of r.texts) {
+        for (const c of r.bodies) if (c.g !== a.g && inter(a.b, c.b, 0.5)) { tb += 1; ex.push(`${a.t}/body ${c.g}`); }
+        if (a.b[0] < r.lo - 0.5 || a.b[0] + a.b[2] > r.hi + 0.5) { outside += 1; ex.push(`${a.t} outside`); }
+    }
+    ok(`0.3.4 gene panel text clear of text and gene bodies, inside the plot: ${name}`, r.texts.length > 0 && tt + tb + outside === 0,
+        `${r.texts.length} texts, ${r.bodies.length} bodies; text/text ${tt}, text/body ${tb}, outside ${outside}${ex.length ? " — " + ex.slice(0, 4).join("; ") : ""}`);
+    if (query === "spec=edge_genes_ApLM_L0225") await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_034_edge_genes.png` });
+}
+
 // ---- static rendering in Node equals the browser export of the same props
 const canon = async (svgText) => p.evaluate((s) => {
     const doc = new DOMParser().parseFromString(s, "image/svg+xml").documentElement;
@@ -189,6 +224,8 @@ const cases = [
     ["Fig. 6c spec (0.3.3)", "spec=fig6c_DKK1", specProps("fig6c_DKK1"), specProps("fig6c_DKK1").width],
     ["Fig. 6b spec (0.3.3)", "spec=fig6b_DKK1", specProps("fig6b_DKK1"), specProps("fig6b_DKK1").width],
     ["TSS label spec (0.3.3)", "spec=tss_labels", specProps("tss_labels"), specProps("tss_labels").width],
+    ["Ap-LM_L0225 edge genes (0.3.4)", "spec=edge_genes_ApLM_L0225", specProps("edge_genes_ApLM_L0225"), specProps("edge_genes_ApLM_L0225").width],
+    ["Ap-LM_L0225 edge genes, 760 px (0.3.4)", "spec=edge_genes_ApLM_L0225_narrow", specProps("edge_genes_ApLM_L0225_narrow"), 760],
 ];
 for (const [name, query, props, width] of cases) {
     await open(query);

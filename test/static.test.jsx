@@ -96,3 +96,33 @@ describe("label placement (0.3.3)", () => {
         expect(renderSvg(s).svg).toBe(a);
     });
 });
+
+// 0.3.4: Ap-LM_L0225 as the atlas drew it, with genes cut at both window edges (LRRC28 at the right, FAM169B near the
+// left) and TTC23's emphasised TSS labelled "TSS in contact"
+describe("genes cut by the window edge (0.3.4)", () => {
+    const spec = JSON.parse(fs.readFileSync(new URL("../demo/data/spec_edge_genes_ApLM_L0225.json", import.meta.url)));
+    for (const width of [1100, 760, 640]) {
+        const { svg } = renderSvg({ ...spec, width });
+        const names = [...svg.matchAll(/<g data-gene="([^"]+)"[^>]*>.*?<text x="([\d.]+)" y="([\d.]+)"[^>]*data-gene-name="1"[^>]*>([^<]*)<\/text>/gs)]
+            .map((m) => ({ gene: m[1], x: Number(m[2]), y: Number(m[3]), text: m[4] }));
+        it(`draws every name inside the plot area at ${width} px`, () => {
+            expect(names.map((n) => n.gene).sort()).toEqual(spec.genes.map((g) => g.name).sort());
+            for (const n of names) {
+                const half = n.text.length * 11 * 0.72 / 2;
+                expect(n.x - half, n.gene).toBeGreaterThanOrEqual(56 - 1e-6);
+                expect(n.x + half, n.gene).toBeLessThanOrEqual(width - 18 + 1e-6);
+            }
+        });
+        it(`keeps TTC23's TSS label clear of the LRRC28 name at ${width} px`, () => {
+            const lab = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>TSS in contact<\/text>/g)].map((m) => ({ x: Number(m[1]), y: Number(m[2]) }));
+            const l = names.find((n) => n.gene === "LRRC28");
+            expect(lab.length).toBeGreaterThan(0);
+            for (const s of lab) {
+                const sh = "TSS in contact".length * 10 * 0.64 / 2, lh = l.text.length * 11 * 0.72 / 2;
+                const sameBand = Math.abs(s.y - l.y) < 12;
+                const apart = s.x + sh <= l.x - lh || l.x + lh <= s.x - sh;
+                expect(!sameBand || apart, `${JSON.stringify(s)} vs ${JSON.stringify(l)}`).toBe(true);
+            }
+        });
+    }
+});

@@ -38,6 +38,34 @@ describe("ldColor", () => {
 });
 
 describe("packGenes", () => {
+    // 0.3.4: the name of a gene cut by the window edge is drawn on the visible part, kept inside the plot; the packing
+    // must use that position (nameAt), not the centre of the whole gene
+    it("uses the drawn name position (nameAt) of a gene cut by the right edge", () => {
+        // window 0-1000; B (300-1500) runs past the right edge, so its name is drawn at 920-1000 (visible part, kept
+        // inside), not at 860-940 around the gene's centre. A (row 1, under B) has a TSS label at 960-990.
+        const genes = [{ name: "B", start: 300, end: 1500 }, { name: "A", start: 500, end: 995, up: [[960, 990]] }];
+        const atCentre = packGenes(genes, () => 80, 0, (g) => g.up || []);
+        // with the name assumed at 860-940 the label seems clear and A takes row 1 under B
+        expect(atCentre.genes.find((g) => g.name === "A").row).toBe(1);
+        const drawn = packGenes(genes, () => 80, 0, (g) => g.up || [], 0, { nameAt: (g) => (g.name === "B" ? [920, 1000] : [g.start, g.end]) });
+        expect(drawn.genes.find((g) => g.name === "A").row).toBe(2);
+    });
+    it("uses the drawn name position of a gene cut by the left edge", () => {
+        // L runs from before the window (-400) to 120; its name is drawn at 0-80 (kept inside), next to a TSS label of
+        // R (row 1) at 30-70
+        const genes = [{ name: "L", start: -400, end: 120 }, { name: "R", start: 10, end: 600, up: [[30, 70]] }];
+        const atCentre = packGenes(genes, () => 80, 0, (g) => g.up || []);   // name assumed at -180 to -100: clear
+        expect(atCentre.genes.find((g) => g.name === "R").row).toBe(1);
+        const drawn = packGenes(genes, () => 80, 0, (g) => g.up || [], 0, { nameAt: (g) => (g.name === "L" ? [0, 80] : [g.start, g.end]) });
+        expect(drawn.genes.find((g) => g.name === "R").row).toBe(2);
+    });
+    it("with nameAt and no TSS labels, edge genes pack as their drawn names require", () => {
+        // the drawn name of the edge gene E (950-1000) overlaps the start of F on its row, so F moves down
+        const genes = [{ name: "E", start: 800, end: 1400 }, { name: "F", start: 1410, end: 1600 }];
+        expect(packGenes(genes, () => 0).genes.map((g) => g.row)).toEqual([0, 0]);
+        const r = packGenes(genes, () => 0, 0, null, 0, { nameAt: (g) => (g.name === "E" ? [950, 1450] : [g.start, g.end]) });
+        expect(r.genes.map((g) => g.row)).toEqual([0, 1]);
+    });
     it("puts overlapping genes on different rows and reuses rows", () => {
         const { genes, rows } = packGenes([
             { name: "A", start: 0, end: 100 }, { name: "B", start: 50, end: 150 }, { name: "C", start: 200, end: 300 },
