@@ -112,6 +112,63 @@ ok("figure: maxArcHeight caps every arc (0.3.2)", arcH.length > 0 && Math.max(..
     `tallest ${Math.max(...arcH).toFixed(1)} px of a ${capPx.toFixed(0)} px cap; ${arcH.filter((h) => h > capPx - 1.5).length} arcs at the cap`);
 await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_figure_Ap-LM_L0225.png` });
 
+// ---- 0.3.3: label placement in the three cases found in the atlas figures and website exports
+const specProps = (n) => JSON.parse(fs.readFileSync(new URL(`../../demo/data/spec_${n}.json`, import.meta.url)));
+const boxesOf = (sel) => p.evaluate((s) => [...document.querySelectorAll(s)].map((e) => { const r = e.getBBox(); return [r.x, r.y, r.width, r.height]; }), sel);
+const inter = (a, c, tol = 0) => a[0] + tol < c[0] + c[2] && c[0] + tol < a[0] + a[2] && a[1] + tol < c[1] + c[3] && c[1] + tol < a[1] + a[3];
+// (1) Fig. 6c: a low track with capped arcs and the default fallback
+await open("spec=fig6c_DKK1");
+const c1 = await p.evaluate(() => [...document.querySelectorAll('[data-layer="arc-labels"] text')].map((t) => t.textContent));
+ok("0.3.3 Fig. 6c: both arc labels drawn with the default fallback", c1.length === 2 && c1.every((s) => /contacts, .*× expected/.test(s)), c1.join(" | "));
+const c1x = await p.evaluate(() => {
+    const paths = [...document.querySelectorAll('[data-layer="arcs"] > g > path:not([data-export="skip"])')];
+    let n = 0;
+    for (const tx of document.querySelectorAll('[data-layer="arc-labels"] text')) {
+        const r = tx.getBBox(), svg = tx.ownerSVGElement, pts = [];
+        for (let i = 1; i < 8; i += 1) for (let j = 1; j < 4; j += 1) pts.push([r.x + (r.width * i) / 8, r.y + (r.height * j) / 4]);
+        if (paths.some((pa) => pts.some(([x, y]) => { const q = svg.createSVGPoint(); q.x = x; q.y = y; return pa.isPointInStroke(q); }))) n += 1;
+    }
+    return n;
+});
+ok("0.3.3 Fig. 6c: no arc label crossed by an arc", c1x === 0, `${c1x} crossed`);
+await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_033_fig6c.png` });
+// (2) TSS labels and the gene names of the row above
+const tssVsNames = async () => {
+    const tss = await boxesOf('[data-layer="tss"] text');
+    const names = await boxesOf('[data-layer="genes"] [data-gene] > text');
+    let n = 0; for (const a of tss) for (const c of names) if (inter(a, c, 0.5)) n += 1;
+    return { tss: tss.length, names: names.length, n };
+};
+for (const [name, query] of [["atlas-like TTC23 / LRRC28", "spec=tss_labels"], ["IGF1R figure", "locus=Ap-LM_L0225&figure=1&fixed=640"], ["eBMD_L0356 locus", "locus=eBMD_L0356&fixed=900"], ["Ap-LM_L0225 locus", "locus=Ap-LM_L0225&fixed=900"]]) {
+    await open(query);
+    const r = await tssVsNames();
+    ok(`0.3.3 TSS labels clear of gene names: ${name}`, r.n === 0, `${r.tss} TSS labels, ${r.names} names, ${r.n} overlaps`);
+    if (name.startsWith("atlas")) await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_033_tss_labels.png` });
+}
+// (3) lead-variant labels clear of points, of each other and of the legends
+for (const [name, query] of [["Fig. 6b (DKK1)", "spec=fig6b_DKK1"], ["eBMD_L0356", "locus=eBMD_L0356&fixed=900"], ["Ap-LM_L0363", "locus=Ap-LM_L0363&fixed=900"], ["Ap-LM_L0225", "locus=Ap-LM_L0225&fixed=900"]]) {
+    await open(query);
+    const r = await p.evaluate(() => {
+        const box = (e) => { const b = e.getBBox(); return [b.x, b.y, b.width, b.height]; };
+        const labels = [...document.querySelectorAll('[data-layer="labels"] text')].map(box);
+        const pts = [...document.querySelectorAll('[data-layer="association"] > *')].map(box);
+        const legends = [...document.querySelectorAll('[data-layer="legend"] > rect, [data-layer="set-legend"] > rect')].map(box);
+        return { labels, pts, legends };
+    });
+    const hit = (l, pt) => {       // point as a circle inscribed in its box, label as its box
+        const r = Math.min(pt[2], pt[3]) / 2, cx = pt[0] + pt[2] / 2, cy = pt[1] + pt[3] / 2;
+        const x = Math.max(l[0], Math.min(cx, l[0] + l[2])), y = Math.max(l[1], Math.min(cy, l[1] + l[3]));
+        return (cx - x) ** 2 + (cy - y) ** 2 < (r - 0.5) ** 2;
+    };
+    let onPoints = 0, onLabels = 0, onLegends = 0;
+    // a label's own point is beside it, never under it, so every point counts
+    for (const l of r.labels) { if (r.pts.some((pt) => hit(l, pt))) onPoints += 1; if (r.legends.some((g) => inter(l, g))) onLegends += 1; }
+    r.labels.forEach((a, i) => r.labels.slice(i + 1).forEach((c) => { if (inter(a, c)) onLabels += 1; }));
+    ok(`0.3.3 lead-variant labels clear of points, labels and legends: ${name}`, r.labels.length > 0 && onPoints + onLabels + onLegends === 0,
+        `${r.labels.length} labels; on points ${onPoints}, on labels ${onLabels}, on legends ${onLegends}`);
+    if (name.startsWith("Fig")) await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_033_fig6b.png` });
+}
+
 // ---- static rendering in Node equals the browser export of the same props
 const canon = async (svgText) => p.evaluate((s) => {
     const doc = new DOMParser().parseFromString(s, "image/svg+xml").documentElement;
@@ -129,6 +186,9 @@ const cases = [
     ["eBMD_L0356", "locus=eBMD_L0356&fixed=900", locusProps(data("eBMD_L0356")), 900],
     ["Ap-LM_L0363 (plain)", "locus=Ap-LM_L0363&fixed=900&plain=1", locusProps(data("Ap-LM_L0363"), { plain: true }), 900],
     ["Ap-LM_L0225 (figure)", "locus=Ap-LM_L0225&figure=1&fixed=640", figureProps(data("Ap-LM_L0225"), { width: 640 }), 640],
+    ["Fig. 6c spec (0.3.3)", "spec=fig6c_DKK1", specProps("fig6c_DKK1"), specProps("fig6c_DKK1").width],
+    ["Fig. 6b spec (0.3.3)", "spec=fig6b_DKK1", specProps("fig6b_DKK1"), specProps("fig6b_DKK1").width],
+    ["TSS label spec (0.3.3)", "spec=tss_labels", specProps("tss_labels"), specProps("tss_labels").width],
 ];
 for (const [name, query, props, width] of cases) {
     await open(query);

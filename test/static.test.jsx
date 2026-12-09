@@ -70,3 +70,29 @@ describe("figure options", () => {
         expect(r).not.toContain('data-layer="set-legend"');
     });
 });
+
+// 0.3.3: the three label problems found in the atlas figures and website exports
+describe("label placement (0.3.3)", () => {
+    const spec = (n) => data(`spec_${n}`);
+    it("Fig. 6c: both arc labels are drawn with the default fallback", () => {
+        const s = spec("fig6c_DKK1");
+        expect(s.tracks.every((t) => t.labelFallback === undefined)).toBe(true);
+        const r = renderSvg(s).svg;
+        expect(count(r, /data-layer="arc-labels"/g)).toBe(2);
+        expect(r).toContain(">22 contacts, 4.35× expected, q = 3.5e-06</text>");
+        expect(r).toContain(">15 contacts, 4.60× expected, q = 2.1e-04</text>");
+    });
+    it("a TSS label does not share the rows of the gene name it would run into", () => {
+        const r = renderSvg(spec("tss_labels")).svg;
+        const rowOf = (name) => Number(r.match(new RegExp(`data-gene="${name}"[^>]*>\\s*<line x1="[^"]+" x2="[^"]+" y1="([\\d.]+)"`))[1]);
+        // TTC23 carries the label; LRRC28 overlaps it and would sit on the row above it, under the label
+        expect(rowOf("LRRC28")).toBeGreaterThan(rowOf("TTC23"));
+    });
+    it("Fig. 6b: lead-variant labels are placed and the result is stable", () => {
+        const s = spec("fig6b_DKK1");
+        const a = renderSvg(s).svg;
+        expect(count(a, /<text[^>]*text-anchor="(start|end|middle)"[^>]*stroke="#fff"[^>]*>rs\d+<\/text>/g)).toBeGreaterThanOrEqual(3);
+        expect(a).not.toContain('data-label-clear="0"');
+        expect(renderSvg(s).svg).toBe(a);
+    });
+});

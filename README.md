@@ -86,7 +86,7 @@ interpret the coordinate convention, so give all inputs in the same one.
 | `showPip` | boolean | automatic | force the fine-mapping panel on or off |
 | `pointRadius` | number | 3.2 | radius of a variant marker |
 | `credibleSets` | `{ id, label? }[]` | from the variants | order and legend text of the credible sets |
-| `labelLeadVariants` | boolean | `false` | label the lead variant (highest PIP) of each credible set |
+| `labelLeadVariants` | boolean | `false` | label the lead variant (highest PIP) of each credible set, placed so that the label covers no other point, label or legend (leader line when moved away) |
 | `highlight` | string or string[] | | variant ids or labels to mark with a ring and a vertical guide through all panels |
 | `highlightGenes` | string[] or object | | genes to emphasise: names, or `name -> colour` or `name -> { color, label }` |
 | `width` | number | container width | fixed width in pixels; without it the plot follows its container |
@@ -123,7 +123,8 @@ passed to `renderTooltip` and `onVariantClick`.
 ```
 
 A TSS with `emphasis` is drawn taller, thicker and in the emphasis colour; its `label` is written above it. Labels
-that would overlap are left out, and a text repeated on several TSSs of a gene is written once.
+that would overlap are left out, and a text repeated on several TSSs of a gene is written once. TSS marks and labels
+reach up to the gene names of the row above, so genes are packed into rows that keep them clear of those names.
 
 ### Tracks
 
@@ -263,7 +264,23 @@ labels are placed by fixed rules.
 ## Other exports
 
 Scale helpers `linear`, `ticks`, `ldColor`, `packGenes`, `clampRegion`, `zoomRegion`, `formatMb`; geometry helpers
-`arcGeometry`, `arcHeightLimit`, `packIntervals`, `markerPath`, `setShapes`, `leadVariants`, `weightScale`, `anchorMid`.
+`arcGeometry`, `arcHeightLimit`, `packIntervals`, `markerPath`, `setShapes`, `leadVariants`, `weightScale`, `anchorMid`;
+label placement `placeLabels`, `placeArcLabels`, `placePointLabels`.
+
+### Label placement
+
+All labels are placed from estimated text widths (never measured), so the browser and static rendering draw the same
+thing, and the result does not depend on the input order.
+
+- **Arc labels** (`placeArcLabels`): above the label's own apex, moving up and then sideways until no other label and
+  no arc stroke crosses the box; `top` is the highest allowed top edge of the box (0.3.3: the plot used to pass a
+  baseline limit here, which dropped labels that fitted between a capped arc and the top of a low track).
+- **Lead-variant labels** (`placePointLabels`): eight positions around the point (upper right first), at growing
+  distances; in a dense cloud, the nearest free place in the panel, with a leader line. A label never covers another
+  point, another label or a legend box; one that finds no free place at all is still drawn, marked
+  `data-label-clear="0"`.
+- **Gene rows** (`packGenes(genes, labelBp, gapBp, upperBp, nameInsetBp)`): with `upperBp`, the TSS marks and labels
+  drawn above a gene are kept clear of the names in the row above.
 
 ## How it compares with LocusZoom.js
 

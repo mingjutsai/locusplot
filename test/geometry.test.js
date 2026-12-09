@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcHeightLimit, arcSpanOver, estimateTextWidth, placeArcLabels, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
+    SET_SHAPES, anchorMid, arcCrossesBox, arcGeometry, arcHeightLimit, arcSpanOver, estimateTextWidth, placeArcLabels, placePointLabels, leadVariants, markerPath, normalizeTss, packIntervals, placeLabels, setShapes, weightScale,
 } from "../src/geometry.js";
 
 describe("arcGeometry", () => {
@@ -207,5 +207,78 @@ describe("arcHeightLimit (maxArcHeight)", () => {
         expect(free[0].y).toBeLessThan(capped.apex[1]);
         // without the cap the apex is at the top of the track and the label has no room above it
         expect(long.apex[1]).toBeLessThan(top + 10 * 0.8 + 6);
+    });
+});
+
+// 0.3.3: the geometry of Fig. 6c of the atlas manuscript (DKK1; tracks 44 px high, fontScale 1.18, maxArcHeight
+// 0.35, width 960, window chr10:52,300,000-52,830,000). The track used to pass a baseline limit as the top of the label
+// box, so in a low track the first position was already "too high" and the label was dropped.
+describe("arc labels in a low track (Fig. 6c)", () => {
+    const fs = 10 * 1.18, contentTop = 0, contentH = 44, base = contentTop + contentH - 1;
+    const px = (pos) => 56 + (pos - 52300000) / (52830000 - 52300000) * (960 - 56 - 18);
+    const g = arcGeometry(px((52652247 + 52653071) / 2), px(52314680), base, arcHeightLimit(contentH - 4, 0.35));
+    const label = [{ x: g.apex[0], apexY: g.apex[1], width: estimateTextWidth("22 contacts, 4.35× expected, q = 3.5e-06", fs, 0.64) }];
+    const arcs = [{ cx: g.apex[0], rx: g.rx, ry: g.ry, base }];
+    const opts = { lineHeight: fs * 1.5, fontSize: fs, gap: 6 };
+    it("places the label above the apex when the top limit is the top of the track", () => {
+        const [p] = placeArcLabels(label, arcs, { ...opts, top: contentTop });
+        expect(p).not.toBeNull();
+        expect(p.leader).toBe(false);
+        expect(p.y).toBeLessThan(g.apex[1]);
+        expect(p.y - Math.max(fs * 0.8, fs * 1.5 * 0.72)).toBeGreaterThanOrEqual(contentTop);
+    });
+    it("would drop it with the old limit (baseline one font size below the top)", () => {
+        expect(placeArcLabels(label, arcs, { ...opts, top: contentTop + fs })[0]).toBeNull();
+    });
+});
+
+describe("placePointLabels", () => {
+    const overlapsCircle = (b, pt) => {
+        const cx = Math.max(b.x1, Math.min(pt.x, b.x2)), cy = Math.max(b.y1, Math.min(pt.y, b.y2));
+        return (pt.x - cx) ** 2 + (pt.y - cy) ** 2 < pt.r ** 2;
+    };
+    it("puts a label at the upper right of its point when that is free", () => {
+        const [p] = placePointLabels([{ x: 100, y: 100, r: 4, width: 50 }], [{ x: 100, y: 100, r: 4 }]);
+        expect(p.anchor).toBe("start");
+        expect(p.x).toBeGreaterThan(100);
+        expect(p.box.y2).toBeLessThan(100);
+        expect(p.leader).toBe(false);
+        expect(p.clear).toBe(true);
+    });
+    it("moves a label off other points", () => {
+        const pts = [{ x: 100, y: 100, r: 4 }, { x: 125, y: 88, r: 4 }, { x: 150, y: 88, r: 4 }];   // points to the upper right
+        const [p] = placePointLabels([{ x: 100, y: 100, r: 4, width: 50 }], pts);
+        expect(p.clear).toBe(true);
+        expect(pts.slice(1).some((pt) => overlapsCircle(p.box, pt))).toBe(false);
+        expect(p.anchor).not.toBe("start");
+    });
+    it("keeps labels apart, inside the bounds and off obstacles", () => {
+        const pts = [{ x: 100, y: 100, r: 4 }, { x: 104, y: 104, r: 4 }];
+        const out = placePointLabels([{ x: 100, y: 100, r: 4, width: 60 }, { x: 104, y: 104, r: 4, width: 60 }], pts,
+            { bounds: { x1: 0, y1: 0, x2: 300, y2: 200 }, obstacles: [{ x1: 105, y1: 40, x2: 200, y2: 98 }] });
+        const [a, b] = out.map((o) => o.box);
+        expect(a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2).toBe(false);
+        for (const o of out) {
+            expect(o.clear).toBe(true);
+            expect(o.box.x1 >= 0 && o.box.x2 <= 300 && o.box.y1 >= 0 && o.box.y2 <= 200).toBe(true);
+            expect(o.box.x1 < 200 && 105 < o.box.x2 && o.box.y1 < 98 && 40 < o.box.y2).toBe(false);
+        }
+    });
+    it("goes further out with a leader line in a dense cloud, and keeps a label it cannot clear", () => {
+        const cloud = [];
+        for (let i = -6; i <= 6; i += 1) for (let j = -2; j <= 2; j += 1) cloud.push({ x: 200 + i * 9, y: 100 + j * 9, r: 4 });
+        const [p] = placePointLabels([{ x: 200, y: 100, r: 4, width: 40 }], cloud);
+        expect(p.clear).toBe(true);
+        expect(p.leader).toBe(true);
+        expect(cloud.some((pt) => overlapsCircle(p.box, pt))).toBe(false);
+        const [q] = placePointLabels([{ x: 10, y: 10, r: 4, width: 40 }], [{ x: 10, y: 10, r: 4 }], { bounds: { x1: 0, y1: 0, x2: 20, y2: 20 } });
+        expect(q.clear).toBe(false);
+        expect(q).not.toBeNull();
+    });
+    it("does not depend on the input order", () => {
+        const pts = [{ x: 100, y: 100, r: 4 }, { x: 108, y: 96, r: 4 }, { x: 160, y: 60, r: 4 }];
+        const ls = [{ x: 100, y: 100, r: 4, width: 50, text: "a" }, { x: 108, y: 96, r: 4, width: 50, text: "b" }, { x: 160, y: 60, r: 4, width: 50, text: "c" }];
+        const a = placePointLabels(ls, pts), b = placePointLabels([...ls].reverse(), [...pts].reverse()).reverse();
+        expect(b.map((o) => [o.x, o.y, o.anchor])).toEqual(a.map((o) => [o.x, o.y, o.anchor]));
     });
 });

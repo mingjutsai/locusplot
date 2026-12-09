@@ -35,9 +35,13 @@ function Demo() {
     const [plain, setPlain] = useState(q.get("plain") === "1");
     const plot = useRef(null);
     const perf = Number(q.get("perf") || 0);
+    // ?spec=<name>: plot the props in data/spec_<name>.json as they are (figure panels of the atlas manuscript and test
+    // cases; the same files are rendered statically by the tests)
+    const spec = q.get("spec");
     useEffect(() => {
         setData(null); setPicked(null);
         if (perf) { const d = synthetic(perf); window.__t0 = performance.now(); setData(d); setRegion([d.start, d.end]); return; }
+        if (spec) { fetch(`./data/spec_${spec}.json`).then((r) => r.json()).then((d) => { setData({ ...d, spec }); setRegion([d.start, d.end]); }); return; }
         fetch(`./data/${locus}.json`).then((r) => r.json()).then((d) => { setData(d); setRegion([d.start, d.end]); });
     }, [locus]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => {
@@ -49,6 +53,7 @@ function Demo() {
     const props = useMemo(() => {
         if (!data) return null;
         if (perf) { const { title: _t, ...rest } = data; return { ...rest, tracks: [] }; }
+        if (data.spec) { const { spec: _s, ...rest } = data; return { tracks: [], ...rest }; }
         const p = figure ? figureProps(data, { width: Number(q.get("fixed") || 640) }) : locusProps(data, { plain });
         // callbacks and tooltips are added here; they do not change the drawing
         p.tracks = p.tracks.map((t) => (t.id === "elements" ? { ...t, onClick: (it) => setPicked({ label: `element ${it.start}-${it.end}` }) }
@@ -76,7 +81,7 @@ function Demo() {
                         {...props}
                         exportButtons fileName={data.locus || "locusplot"}
                         width={q.get("fixed") ? Number(q.get("fixed")) : props.width}
-                        fontScale={q.get("fontScale") ? Number(q.get("fontScale")) : undefined}
+                        fontScale={q.get("fontScale") ? Number(q.get("fontScale")) : props.fontScale}
                         onRegionChange={setRegion} onVariantClick={setPicked}
                         onGeneClick={(g) => setPicked({ label: `gene ${g.name}` })}
                     />

@@ -49,6 +49,37 @@ describe("packGenes", () => {
         const { rows } = packGenes([{ name: "A", start: 0, end: 10 }, { name: "B", start: 20, end: 30 }], () => 100);
         expect(rows).toBe(2);
     });
+    // 0.3.3: TSS marks and labels drawn above a gene reach the names of the row above
+    const label40 = () => 40;   // names 40 bp wide, centred on the gene
+    it("keeps the TSS band of a gene clear of the name in the row above", () => {
+        // A on row 0 has its name at 30-70; B overlaps A, so it cannot share row 0; its TSS label spans 55-75
+        const genes = [{ name: "A", start: 0, end: 100 }, { name: "B", start: 50, end: 400, up: [[55, 75]] }];
+        const without = packGenes(genes, label40);
+        expect(without.genes.map((g) => g.row)).toEqual([0, 1]);
+        const r = packGenes(genes, label40, 0, (g) => g.up || []);
+        expect(r.genes.map((g) => [g.name, g.row])).toEqual([["A", 0], ["B", 2]]);
+        expect(r.rows).toBe(3);
+    });
+    it("leaves a gene on the next row when its TSS band does not reach a name above", () => {
+        const r = packGenes([{ name: "A", start: 0, end: 100 }, { name: "B", start: 50, end: 400, up: [[150, 170]] }], label40, 0, (g) => g.up || []);
+        expect(r.genes.map((g) => g.row)).toEqual([0, 1]);
+    });
+    it("keeps a name clear of the TSS band of the gene in the row below", () => {
+        // B (row 1) has a TSS label at 250-260; C would fit on row 0 after A, but its name (230-270) would run into it
+        const genes = [{ name: "A", start: 0, end: 100 }, { name: "B", start: 50, end: 300, up: [[250, 260]] }, { name: "C", start: 230, end: 270 }];
+        const r = packGenes(genes, label40, 0, (g) => g.up || []);
+        expect(r.genes.map((g) => [g.name, g.row])).toEqual([["A", 0], ["B", 1], ["C", 2]]);
+        // without B's label, C goes back to row 0
+        const plain = packGenes(genes.map(({ up, ...g }) => g), label40, 0, (g) => g.up || []);
+        expect(plain.genes.find((g) => g.name === "C").row).toBe(0);
+    });
+    it("is the same as before without TSS bands, and independent of the input order", () => {
+        const genes = [{ name: "A", start: 0, end: 100 }, { name: "B", start: 50, end: 150 }, { name: "C", start: 200, end: 300 }];
+        expect(packGenes(genes, label40, 5, () => []).genes.map((g) => g.row)).toEqual(packGenes(genes, label40, 5).genes.map((g) => g.row));
+        const withUp = [...genes, { name: "D", start: 60, end: 260, up: [[90, 110]] }];
+        const a = packGenes(withUp, label40, 0, (g) => g.up || []), b = packGenes([...withUp].reverse(), label40, 0, (g) => g.up || []);
+        expect(b.genes.map((g) => [g.name, g.row]).sort()).toEqual(a.genes.map((g) => [g.name, g.row]).sort());
+    });
 });
 
 describe("regions", () => {

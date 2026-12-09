@@ -168,6 +168,101 @@ export function placeLabels(labels, lineHeight = 11, gap = 4, { top = -Infinity,
 }
 
 /**
+ * Place labels next to plotted points (the lead variants of credible sets) so that a label covers no other point, no
+ * other label and no obstacle (legend boxes), and stays inside `bounds` { x1, y1, x2, y2 }. `labels` are
+ * { x, y, r, width, text? } in pixels: the point's centre, its marker radius and the estimated text width. `points` are
+ * all points drawn in the panel as { x, y, r } (the labelled ones included; a label never counts its own point).
+ * Candidate positions are tried in a fixed order around the point (upper right, upper left, right, left, above, lower
+ * right, lower left, below) at a distance of r + `offset`, then at 2, 3, ... `rings` times that distance; the first
+ * clear one is used. If none is clear (a point inside a dense cloud) and `bounds` are finite, the nearest clear place
+ * in the bounds is used, searched on a grid of `gridStep` pixels. A label that found no clear position at all stays at
+ * the first candidate (labels of lead variants are not left out). Labels are placed from the highest point down (smallest y), ties by x, so the result does not depend
+ * on the input order. Returns, in input order, { x, y, anchor, leader, clear }: x, y are the text position for
+ * text-anchor `anchor` ("start", "end" or "middle") with y the baseline; `leader` is true when the label is beyond the
+ * first ring, so that a thin line can connect it to its point; `clear` is false for a label kept on a collision.
+ */
+export function placePointLabels(labels, points, {
+    fontSize = 11, gap = 2, offset = 3, rings = 6, bounds = { x1: -Infinity, y1: -Infinity, x2: Infinity, y2: Infinity },
+    obstacles = [], halo = 1.5, gridStep = 6,
+} = {}) {
+    // the box covers the font's full height (DejaVu Sans: ascent 0.93 em, descent 0.24 em; Arial is smaller), so that
+    // a label clears its neighbours in Firefox as well as in Chromium and in static rendering
+    const ascent = fontSize * 0.95 + halo, descent = fontSize * 0.25 + halo;
+    // grid of points for fast lookup
+    const cell = 24, grid = new Map();
+    points.forEach((pt, i) => {
+        const k = `${Math.floor(pt.x / cell)},${Math.floor(pt.y / cell)}`;
+        if (!grid.has(k)) grid.set(k, []);
+        grid.get(k).push(i);
+    });
+    const near = (b) => {
+        const out = [];
+        for (let gx = Math.floor((b.x1 - 12) / cell); gx <= Math.floor((b.x2 + 12) / cell); gx += 1) {
+            for (let gy = Math.floor((b.y1 - 12) / cell); gy <= Math.floor((b.y2 + 12) / cell); gy += 1) out.push(...(grid.get(`${gx},${gy}`) || []));
+        }
+        return out;
+    };
+    const circleHits = (pt, b) => {
+        const cx = Math.max(b.x1, Math.min(pt.x, b.x2)), cy = Math.max(b.y1, Math.min(pt.y, b.y2));
+        const dx = pt.x - cx, dy = pt.y - cy;
+        return dx * dx + dy * dy < (pt.r + 0.5) * (pt.r + 0.5);
+    };
+    // the eight directions: [dx, dy, anchor]
+    const dirs = [[1, -1, "start"], [-1, -1, "end"], [1, 0, "start"], [-1, 0, "end"], [0, -1, "middle"], [1, 1, "start"], [-1, 1, "end"], [0, 1, "middle"]];
+    const candidate = (l, [dx, dy, anchor], d) => {
+        // text position: horizontally beside the point for start/end, centred for middle; vertically the box is centred
+        // on the point's row for dy = 0, above it for dy = -1 and below for dy = 1
+        const tx = l.x + dx * d;
+        const boxY1 = dy === 0 ? l.y - (ascent + descent) / 2 : dy < 0 ? l.y - d * (dx ? 0.7 : 1) - (ascent + descent) : l.y + d * (dx ? 0.7 : 1);
+        const ty = boxY1 + ascent;
+        const x1 = anchor === "start" ? tx : anchor === "end" ? tx - l.width : tx - l.width / 2;
+        return { x: tx, y: ty, anchor, box: { x1, x2: x1 + l.width, y1: boxY1, y2: boxY1 + ascent + descent } };
+    };
+    const order = labels.map((l, i) => i).sort((a, b) => labels[a].y - labels[b].y || labels[a].x - labels[b].x || a - b);
+    const placed = [];
+    const out = new Array(labels.length).fill(null);
+    const own = new Map(labels.map((l, i) => [i, points.findIndex((pt) => pt.x === l.x && pt.y === l.y)]));
+    for (const i of order) {
+        const l = labels[i];
+        const clearAt = (c) => {
+            const b = c.box;
+            if (b.x1 < bounds.x1 || b.x2 > bounds.x2 || b.y1 < bounds.y1 || b.y2 > bounds.y2) return false;
+            if (obstacles.some((o) => b.x1 < o.x2 && o.x1 < b.x2 && b.y1 < o.y2 && o.y1 < b.y2)) return false;
+            if (placed.some((p) => b.x1 < p.x2 + gap && p.x1 < b.x2 + gap && b.y1 < p.y2 + gap && p.y1 < b.y2 + gap)) return false;
+            return !near(b).some((j) => j !== own.get(i) && circleHits(points[j], b)) && !circleHits({ x: l.x, y: l.y, r: l.r + 1 }, b);
+        };
+        let pos = null, ring = 0;
+        for (let k = 1; k <= rings && !pos; k += 1) {
+            for (const dir of dirs) {
+                const c = candidate(l, dir, k * (l.r + offset));
+                if (clearAt(c)) { pos = c; ring = k; break; }
+            }
+        }
+        // in a dense cloud of points (near -log10 P = 0) the rings may all be covered: then the nearest clear place
+        // anywhere in the bounds is taken, on a grid of `gridStep` pixels, ordered by distance (ties by y, then x)
+        if (!pos && Number.isFinite(bounds.x1) && Number.isFinite(bounds.y1) && Number.isFinite(bounds.x2) && Number.isFinite(bounds.y2)) {
+            const h = ascent + descent, cands = [];
+            for (let y1 = bounds.y1; y1 + h <= bounds.y2; y1 += gridStep) {
+                for (let x1 = bounds.x1; x1 + l.width <= bounds.x2; x1 += gridStep) {
+                    const dx = Math.max(x1 - l.x, 0, l.x - (x1 + l.width)), dy = Math.max(y1 - l.y, 0, l.y - (y1 + h));
+                    cands.push([dx * dx + dy * dy, y1, x1]);
+                }
+            }
+            cands.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+            for (const [, y1, x1] of cands) {
+                const c = { x: x1, y: y1 + ascent, anchor: "start", box: { x1, x2: x1 + l.width, y1, y2: y1 + h } };
+                if (clearAt(c)) { pos = c; ring = rings + 1; break; }
+            }
+        }
+        const clear = !!pos;
+        if (!pos) pos = candidate(l, dirs[0], l.r + offset);
+        placed.push(pos.box);
+        out[i] = { x: pos.x, y: pos.y, anchor: pos.anchor, leader: ring > 1, clear, box: pos.box };
+    }
+    return out;
+}
+
+/**
  * Vertical extent (smallest and largest y) of a half-ellipse arc over the horizontal interval [x1, x2], or null when
  * the arc does not reach that interval. The arc is { cx, rx, ry, base } as drawn by arcGeometry (it rises from `base`).
  */
@@ -195,7 +290,8 @@ export function arcCrossesBox(arc, box, pad = 1.5) {
  * { x, apexY, width, text?, arc? } in pixels: x is the preferred centre (the apex of the label's own arc), apexY the
  * y of that apex, width the estimated text width. `arcs` are all arcs of the track as { cx, rx, ry, base }, including
  * the unlabelled ones. A label's text baseline starts just above its own apex and moves up by `step` until its box is
- * clear; if it would rise above `top`, the same is tried at horizontal shifts of the centre (`shifts`, multiples of the
+ * clear; if its box would rise above `top` (the highest allowed top edge of a label box, not a baseline), the same is
+ * tried at horizontal shifts of the centre (`shifts`, multiples of the
  * label width, nearest first). A label still without a clear position is left out (fallback "drop", the default) or
  * kept at its first position (fallback "keep"). Labels with the same text whose centres are within `mergePx` are drawn
  * once. Labels are placed from the lowest apex upward, ties by x, so the result does not depend on the input order.
