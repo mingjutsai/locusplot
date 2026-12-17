@@ -85,7 +85,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     width: widthProp, exportButtons = false, fileName = "locusplot", exportOptions,
     renderTooltip, className, style,
     interactive = true, fontScale = 1, title, panelLabel, showAssociation = true, showLegend = true,
-    compact = false, maxGeneRows, showAxis = true, narrowWidth = 600,
+    compact = false, maxGeneRows, showAxis = true, narrowWidth = 600, legendPlacement = "auto",
 }, ref) {
     const F = (n) => Number((n * fontScale).toFixed(2));        // every font size goes through F
     const assocH = showAssociation ? (associationHeight ?? (compact ? 150 : 280)) : 0;
@@ -164,50 +164,58 @@ const LocusPlot = forwardRef(function LocusPlot({
     // narrow interactive plots (below narrowWidth, e.g. a phone; 0.3.6): the buttons sit in a row above the plot instead
     // of over its top-right corner. 0.3.7: the legends take the layout, among stacked or side by side at the left or the
     // right, that covers no plotted point with the least headroom; if every layout would cover a point, the -log10 P axis
-    // is extended just enough that the points pass under the legends. Static rendering and wider plots are unchanged.
+    // is extended just enough that the points pass under the legends. 0.3.8: the same at every width and in static
+    // rendering, starting from the fixed layout, which is kept whenever it covers no point; legendPlacement="fixed"
+    // keeps the fixed layout always (figures that must not move).
     const narrow = interactive && width < narrowWidth;
     const legendLayout = useMemo(() => {
         const right = width - M.right - 8;
         const sets = showLegend && setIds.length > 0;
         const lay = (ld, st) => ({ ld, st: sets ? st : null });
         const fixed = lay({ x: M.left + 8, y: 8 }, { x: M.left + 16 + legendW, y: 8 });
-        if (!narrow || !showLegend || !showAssociation) return { ...fixed, yMax: yMax0, band: 0 };
+        if (!showLegend || !showAssociation || legendPlacement === "fixed") return { ...fixed, yMax: yMax0, band: 0 };
         const under = 8 + ldLegendH + 6;
         const canStack = under + setLegendH <= assocH - 4;
-        const candidates = [
-            ...(canStack ? [lay({ x: M.left + 8, y: 8 }, { x: M.left + 8, y: under }),
-                lay({ x: right - Math.max(legendW, setLegendW), y: 8 }, { x: right - Math.max(legendW, setLegendW), y: under })] : []),
-            fixed,
-            lay({ x: right - legendW - (sets ? setLegendW + 8 : 0), y: 8 }, { x: right - setLegendW, y: 8 }),
-            lay({ x: M.left + 8, y: 8 }, { x: right - setLegendW, y: 8 }),
-        ];
-        const r0 = pointRadius * 1.6 + 1;       // the largest marker (the reference diamond), and a pixel to spare
+        const stacked = canStack ? [lay({ x: M.left + 8, y: 8 }, { x: M.left + 8, y: under }),
+            lay({ x: right - Math.max(legendW, setLegendW), y: 8 }, { x: right - Math.max(legendW, setLegendW), y: under })] : [];
+        const others = [lay({ x: right - legendW - (sets ? setLegendW + 8 : 0), y: 8 }, { x: right - setLegendW, y: 8 }),
+            lay({ x: M.left + 8, y: 8 }, { x: right - setLegendW, y: 8 })];
+        // narrow plots try the stacked layouts first (0.3.7); wider plots (0.3.8) keep the fixed layout whenever it
+        // covers no point, so their drawing changes only where the legends used to cover points
+        const candidates = narrow ? [...stacked, fixed, ...others] : [fixed, ...others, ...stacked];
+        // narrow: the largest marker and two pixels to spare for every point (0.3.7); wider: each point's own marker
+        // extent (the reference diamond 1.6 r, a set marker at most 1.35 x 1.35 r, a circle r), the box a browser measures
+        const rOf = narrow ? () => pointRadius * 1.6 + 1 : (v) => (v.ref ? pointRadius * 1.6 : has(v.cs) ? pointRadius * 1.35 * 1.35 : pointRadius);
+        const gap = narrow ? 2 : 0.6;      // wider: 0.6 px, so that a point touching a box clears it in every browser
         let best = null;
         for (const c of candidates) {
             const boxes = [[c.ld.x, c.ld.y, legendW, ldLegendH], ...(c.st ? [[c.st.x, c.st.y, setLegendW, setLegendH]] : [])];
             // the smallest axis top at which every point under a box lies below it (y offsets from the panel top)
             let need = yMax0;
             for (const v of inView) {
-                const px = x(v.pos);
+                const px = x(v.pos), r0 = rOf(v);
                 for (const [bx, by, bw, bh] of boxes) {
                     if (px + r0 < bx || px - r0 > bx + bw) continue;
-                    const free = 1 - (by + bh + r0 + 2) / assocH;
-                    need = Math.max(need, free > 0.05 ? (v.logP || 0) / free : Infinity);
+                    // the point clears the box when its top, assocH (1 - logP / yMax) - r0 from the panel top, is
+                    // below the box (plus the gap); a point at the bottom of the panel cannot be moved down
+                    const free = 1 - (by + bh + r0 + gap) / assocH, lp = v.logP || 0;
+                    need = Math.max(need, lp <= 0 ? (free >= 0 ? 0 : Infinity) : free > 0 ? lp / free : Infinity);
                 }
             }
             if (!best || need < best.yMax - 1e-9) best = { ...c, yMax: need, band: 0 };
             if (need <= yMax0) break;
         }
-        // a panel too short for the legends (or one that would have to be squeezed to under 40% of its height): the
-        // legends go into a band above the panel, side by side when they fit, else stacked
-        if (best.yMax > yMax0 * 2.5) {
+        // a panel too short for the legends, or one whose axis would have to be raised too far (narrow: to 2.5 times,
+        // squeezing the points into 40% of the panel; wider, 0.3.8: by more than a quarter, so that the data keep their
+        // scale): the legends go into a band above the panel, side by side when they fit, else stacked
+        if (best.yMax > yMax0 * (narrow ? 2.5 : 1.25)) {
             const side = !sets || legendW + 8 + setLegendW <= plotW - 16;
             const band = (side ? Math.max(ldLegendH, sets ? setLegendH : 0) : ldLegendH + 6 + setLegendH) + 10;
             return { ...lay({ x: M.left + 8, y: 4 - band }, side ? { x: M.left + 16 + legendW, y: 4 - band } : { x: M.left + 8, y: 10 + ldLegendH - band }),
                 yMax: yMax0, band };
         }
         return best;
-    }, [narrow, showLegend, showAssociation, inView, x, width, assocH, legendW, setLegendW, ldLegendH, setLegendH, setIds.length, pointRadius, yMax0]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [narrow, legendPlacement, showLegend, showAssociation, inView, x, width, assocH, legendW, setLegendW, ldLegendH, setLegendH, setIds.length, pointRadius, yMax0]); // eslint-disable-line react-hooks/exhaustive-deps
     const yMax = Number.isFinite(legendLayout.yMax) ? legendLayout.yMax : yMax0;
 
     // ---- layout, top to bottom

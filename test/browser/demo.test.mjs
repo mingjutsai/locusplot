@@ -217,16 +217,18 @@ const covered = () => p.evaluate(() => {
     const hit = pts.filter((q) => boxes.some((b) => q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom));
     return { boxes: boxes.length, points: pts.length, covered: hit.length, first: hit[0] ? [Math.round(hit[0].left), Math.round(hit[0].top)] : null };
 });
-for (const q of ["locus=eBMD_L0356", "locus=Ap-LM_L0225", "locus=Ap-LM_L0363", "spec=fig6b_DKK1", "spec=narrow_legends"]) {
-    for (const w of [320, 390, 480]) {
+// 0.3.8: the same at desktop widths, and for a dense wide case like the atlas locus eBMD_L0179 (spec dense_wide);
+// Fig. 6c has no association panel, so no legends
+for (const q of ["locus=eBMD_L0356", "locus=Ap-LM_L0225", "locus=Ap-LM_L0363", "spec=fig6b_DKK1", "spec=narrow_legends", "spec=dense_wide"]) {
+    for (const w of [320, 390, 480, 900, 1100, 1400]) {
         await p.goto(`${BASE}/?${q}&fixed=${w}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
         const c = await covered();
-        ok(`0.3.7 ${q} width ${w}: no legend covers a plotted point`, c.boxes >= 1 && c.points > 0 && c.covered === 0, JSON.stringify(c));
+        ok(`0.3.7/0.3.8 ${q} width ${w}: no legend covers a plotted point`, c.boxes >= 1 && c.points > 0 && c.covered === 0, JSON.stringify(c));
     }
 }
-// and at desktop width the synthetic case keeps the fixed layout and its axis (covering points there is unchanged behaviour)
-await p.goto(`${BASE}/?spec=narrow_legends&fixed=900`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
-ok("0.3.7 spec=narrow_legends width 900: fixed layout", await p.evaluate(() => {
+// legendPlacement=fixed keeps the fixed layout at any width (figures that must not move)
+await p.goto(`${BASE}/?spec=narrow_legends&fixed=900&legendPlacement=fixed`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
+ok("0.3.8 spec=narrow_legends width 900, legendPlacement=fixed: fixed layout", await p.evaluate(() => {
     const a = document.querySelector('[data-layer="legend"] > rect').getBBox(), b = document.querySelector('[data-layer="set-legend"] > rect').getBBox();
     return Math.abs(a.y - b.y) < 0.5 && b.x > a.x + a.width; }));
 
