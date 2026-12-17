@@ -29,12 +29,13 @@ const diamond = (x, y, r) => `M${x},${y - r}L${x + r},${y}L${x},${y + r}L${x - r
 const has = (v) => v !== null && v !== undefined;
 const num = (n) => Number(n).toLocaleString("en-US");
 
-const defaultTooltip = (v) => (
+const DEFAULT_LD_TITLE = "r² to reference";
+const defaultTooltip = (v, ldTitle = DEFAULT_LD_TITLE) => (
     <>
         <strong>{v.label || v.id}</strong>
         {v.label && v.id && v.id !== v.label ? <span> ({v.id})</span> : null}
         <br />-log10 P: {has(v.logP) ? Number(v.logP).toPrecision(4) : "NA"}
-        <br />r² to reference: {has(v.r2) ? Number(v.r2).toFixed(3) : "NA"}
+        <br />{ldTitle}: {has(v.r2) ? Number(v.r2).toFixed(3) : "NA"}
         {has(v.pip) ? <><br />PIP: {Number(v.pip).toPrecision(3)}</> : null}
         {has(v.cs) ? <><br />Credible set: {String(v.cs)}</> : null}
     </>
@@ -78,11 +79,11 @@ const LocusPlot = forwardRef(function LocusPlot({
     chrom, start, end, variants, genes = [], tracks = [],
     region: regionProp, onRegionChange, onVariantClick, onGeneClick,
     significance = -Math.log10(5e-8), build,
-    ldBreaks = DEFAULT_LD_BREAKS, ldColors = DEFAULT_LD_COLORS,
+    ldBreaks = DEFAULT_LD_BREAKS, ldColors = DEFAULT_LD_COLORS, ldLegendTitle = DEFAULT_LD_TITLE,
     associationHeight, pipHeight = 110, showPip, pointRadius = 3.2,
     credibleSets, labelLeadVariants = false, highlight, highlightGenes,
     width: widthProp, exportButtons = false, fileName = "locusplot", exportOptions,
-    renderTooltip = defaultTooltip, className, style,
+    renderTooltip, className, style,
     interactive = true, fontScale = 1, title, panelLabel, showAssociation = true, showLegend = true,
     compact = false, maxGeneRows, showAxis = true,
 }, ref) {
@@ -401,7 +402,9 @@ const LocusPlot = forwardRef(function LocusPlot({
     const SET_MAX = 8;
     const setRows = setIds.slice(0, SET_MAX);
     const setLegendW = Math.max(96 * fontScale, 30 + Math.max(0, ...setRows.map((id) => String(setLabel(id)).length)) * 6.2 * fontScale);
-    const legendW = 92 * fontScale, legendRow = 15 * fontScale;
+    // the r² legend widens for a title of its own (e.g. "r² to locus lead"); with the default title it keeps its width
+    const legendW = ldLegendTitle === DEFAULT_LD_TITLE ? 92 * fontScale
+        : Math.max(92 * fontScale, 14 * fontScale + String(ldLegendTitle).length * CHAR_PX * fontScale), legendRow = 15 * fontScale;
     const sel = selected && inView.find((v) => key(v) === selected);
     const ring = (v, stroke = "#111", extra = 3.5, exportAs) => v && (
         <g pointerEvents="none" key={`ring${key(v)}${stroke}`} data-export={exportAs}>
@@ -626,7 +629,7 @@ const LocusPlot = forwardRef(function LocusPlot({
                     {showLegend ? (
                         <g fontSize={F(11)} fill={AXIS} data-layer="legend">
                             <rect x={M.left + 8} y={top.assoc + 8} width={legendW} height={legendItems.length * legendRow + 22 * fontScale} fill="#fff" fillOpacity="0.85" stroke={GRID} />
-                            <text x={M.left + 14} y={top.assoc + 8 + 14 * fontScale}>r² to reference</text>
+                            <text x={M.left + 14} y={top.assoc + 8 + 14 * fontScale}>{ldLegendTitle}</text>
                             {legendItems.map((l, i) => (
                                 <g key={l.label} transform={`translate(${M.left + 20},${top.assoc + 8 + 26 * fontScale + i * legendRow})`}>
                                     {l.ref ? <path d={diamond(0, 0, 5)} fill={l.color} /> : <circle r="4" fill={l.color} />}
@@ -766,7 +769,7 @@ const LocusPlot = forwardRef(function LocusPlot({
                     }}
                 >
                     {hover.kind === "variant"
-                        ? renderTooltip(hover.v)
+                        ? (renderTooltip ? renderTooltip(hover.v) : defaultTooltip(hover.v, ldLegendTitle))
                         : (hover.track?.renderTooltip ? hover.track.renderTooltip(hover.item) : defaultItemTooltip(hover.kind, hover.item, chrom))}
                 </div>
             ) : null}

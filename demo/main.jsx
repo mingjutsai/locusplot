@@ -82,6 +82,7 @@ function Demo() {
                         exportButtons fileName={data.locus || "locusplot"}
                         width={q.get("fixed") ? Number(q.get("fixed")) : props.width}
                         fontScale={q.get("fontScale") ? Number(q.get("fontScale")) : props.fontScale}
+                        ldLegendTitle={q.get("ldLegendTitle") || props.ldLegendTitle}
                         onRegionChange={setRegion} onVariantClick={setPicked}
                         onGeneClick={(g) => setPicked({ label: `gene ${g.name}` })}
                     />

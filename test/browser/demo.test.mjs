@@ -63,6 +63,8 @@ const lead = await p.evaluate(() => { let best = null; for (const e of document.
 await p.mouse.move(lead.x, lead.y); await p.waitForTimeout(200);
 const tip = await p.locator("[role=tooltip]").innerText().catch(() => "");
 ok("tooltip on hover", /-log10 P/.test(tip), tip.replace(/\n/g, " | "));
+ok("default r² wording in legend and tooltip", /r² to reference: /.test(tip)
+    && (await p.locator('[data-layer="legend"] text').first().textContent()) === "r² to reference", tip.replace(/\n/g, " | "));
 await p.mouse.click(lead.x, lead.y); await p.waitForTimeout(200);
 ok("click selects a variant", (await picked()).startsWith("Selected: rs"), await picked());
 await p.mouse.dblclick(box.x + 500, box.y + 250); await p.waitForTimeout(200); ok("double-click zooms in", (await stats()).region !== s0.region);
@@ -168,6 +170,18 @@ for (const n of [20000]) {
     const s = await stats();
     const t0 = Date.now(); await p.click("button[aria-label='Zoom in']"); await p.waitForFunction((w) => document.querySelector("#region").innerText.length && document.querySelectorAll('[data-layer="association"] > *').length < w, s.assoc + 1); const zoomMs = Date.now() - t0;
     ok(`${n} variants are all drawn`, s.assoc === n, `first render ${times.join(", ")} ms (three runs); zoom ${zoomMs} ms`);
+}
+
+// 0.3.5: ldLegendTitle names the reference in the legend and the default tooltip, and the legend widens to fit it
+{
+    await p.goto(`${BASE}/?locus=eBMD_L0356&ldLegendTitle=${encodeURIComponent("r² to locus lead")}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
+    const lg = await p.evaluate(() => { const g = document.querySelector('[data-layer="legend"]'); const t = g.querySelector("text"); const r = g.querySelector("rect");
+        return { text: t.textContent, textW: t.getBBox().width, textX: t.getBBox().x, boxX: r.getBBox().x, boxW: r.getBBox().width }; });
+    ok("0.3.5 legend title of its own, inside its box", lg.text === "r² to locus lead" && lg.textX + lg.textW <= lg.boxX + lg.boxW - 2, JSON.stringify(lg));
+    const top = await p.evaluate(() => { let best = null; for (const e of document.querySelectorAll('[data-layer="association"] > *')) { const r = e.getBoundingClientRect(); if (!best || r.top < best.top) best = { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top }; } return best; });
+    await p.mouse.move(top.x, top.y); await p.waitForTimeout(200);
+    const tip2 = await p.locator("[role=tooltip]").innerText().catch(() => "");
+    ok("0.3.5 default tooltip uses the legend title", /r² to locus lead: /.test(tip2) && !/r² to reference/.test(tip2), tip2.replace(/\n/g, " | "));
 }
 
 console.log("errors:", [...new Set(errs)]);

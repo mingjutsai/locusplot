@@ -126,3 +126,25 @@ describe("genes cut by the window edge (0.3.4)", () => {
         });
     }
 });
+
+describe("r² legend title (0.3.5)", () => {
+    const base = { ...locusProps(eBMD), width: 900 };
+    const legend = (svg) => svg.match(/<g[^>]*data-layer="legend"[^>]*>([\s\S]*?)<\/g>/)[1];
+    const boxWidth = (svg) => Number(legend(svg).match(/<rect[^>]*width="([\d.]+)"/)[1]);
+    it("keeps the default title and width", () => {
+        const svg = renderSvg(base).svg;
+        expect(legend(svg)).toContain(">r² to reference<");
+        expect(boxWidth(svg)).toBe(92);
+        expect(renderSvg({ ...base, ldLegendTitle: "r² to reference" }).svg).toBe(svg);
+    });
+    it("draws a title of its own and widens the legend to fit it", () => {
+        const svg = renderSvg({ ...base, ldLegendTitle: "r² to locus lead" }).svg;
+        expect(legend(svg)).toContain(">r² to locus lead<");
+        expect(svg).not.toContain("r² to reference");
+        expect(boxWidth(svg)).toBeGreaterThanOrEqual(14 + 16 * 6.6);
+    });
+    it("scales the widened legend with fontScale", () => {
+        const svg = renderSvg({ ...base, ldLegendTitle: "r² to locus lead", fontScale: 1.5 }).svg;
+        expect(boxWidth(svg)).toBeCloseTo(1.5 * (14 + 16 * 6.6), 1);
+    });
+});

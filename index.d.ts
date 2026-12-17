@@ -217,6 +217,8 @@ export interface LocusPlotProps {
     build?: string;
     ldBreaks?: number[];
     ldColors?: string[];
+    /** title of the r² legend, also used in the default tooltip (default "r² to reference"; e.g. "r² to locus lead") (0.3.5) */
+    ldLegendTitle?: string;
     associationHeight?: number;
     pipHeight?: number;
     /** force the fine-mapping panel on or off */
