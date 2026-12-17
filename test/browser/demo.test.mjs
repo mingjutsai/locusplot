@@ -187,7 +187,7 @@ for (const n of [20000]) {
 // 0.3.6: below narrowWidth (600 px) the buttons sit in a row above the plot and the credible-set legend is stacked under
 // the r² legend when the panel has room for both (else it stays beside it); at desktop width both stay as before. Hover
 // still finds the point under the pointer and the tooltip sits beside it.
-for (const [q, w, want, place] of [["locus=eBMD_L0356", 390, "above", "under"], ["spec=fig6b_DKK1", 390, "above", "beside"],
+for (const [q, w, want] of [["locus=eBMD_L0356", 390, "above", "under"], ["spec=fig6b_DKK1", 390, "above", "beside"],
     ["spec=fig6b_DKK1", 900, "over", "beside"], ["locus=eBMD_L0356", 900, "over", "beside"]]) {
     await p.goto(`${BASE}/?${q}&fixed=${w}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(500);
     const g = await p.evaluate(() => {
@@ -201,13 +201,34 @@ for (const [q, w, want, place] of [["locus=eBMD_L0356", 390, "above", "under"], 
     });
     ok(`0.3.6 ${q} width ${w}: buttons ${want} the plot`, g.mode === want && (want === "over" || g.btnBottom <= g.svgTop + 0.5), JSON.stringify(g));
     ok(`0.3.6 ${q} width ${w}: no button on the credible-set legend`, g.sets && !g.hitBtn, JSON.stringify(g.sets));
-    ok(`0.3.6 ${q} width ${w}: set legend ${place} the r² legend`,
-        place === "under" ? g.sets.top >= g.ld.bottom && Math.abs(g.sets.left - g.ld.left) < 1 : Math.abs(g.sets.top - g.ld.top) < 1 && g.sets.left > g.ld.right);
+    // 0.3.7: on narrow plots the layout is chosen by the points it would cover (checked below); at desktop width it is fixed
+    if (want === "over") ok(`0.3.6 ${q} width ${w}: set legend beside the r² legend`, Math.abs(g.sets.top - g.ld.top) < 1 && g.sets.left > g.ld.right);
     const top = await p.evaluate(() => { let best = null; for (const e of document.querySelectorAll('[data-layer="association"] > *')) { const r = e.getBoundingClientRect(); if (r.width && (!best || r.top < best.top)) best = { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top }; } return best; });
     await p.mouse.move(top.x, top.y); await p.waitForTimeout(200);
     const tipBox = await p.locator("[role=tooltip]").boundingBox().catch(() => null);
     ok(`0.3.6 ${q} width ${w}: hover finds the top point and the tooltip sits beside it`, tipBox && Math.abs(tipBox.y - (top.y + 12)) < 3, JSON.stringify({ tipBox, top }));
 }
+
+// 0.3.7: at phone widths no legend box covers any plotted point of the association panel, in the demo loci, the specs
+// with credible sets and a synthetic case built so that every layout at the top of the panel would cover points
+const covered = () => p.evaluate(() => {
+    const boxes = [...document.querySelectorAll('[data-layer="legend"] > rect, [data-layer="set-legend"] > rect')].map((r) => r.getBoundingClientRect());
+    const pts = [...document.querySelectorAll('[data-layer="association"] > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+    const hit = pts.filter((q) => boxes.some((b) => q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom));
+    return { boxes: boxes.length, points: pts.length, covered: hit.length, first: hit[0] ? [Math.round(hit[0].left), Math.round(hit[0].top)] : null };
+});
+for (const q of ["locus=eBMD_L0356", "locus=Ap-LM_L0225", "locus=Ap-LM_L0363", "spec=fig6b_DKK1", "spec=narrow_legends"]) {
+    for (const w of [320, 390, 480]) {
+        await p.goto(`${BASE}/?${q}&fixed=${w}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
+        const c = await covered();
+        ok(`0.3.7 ${q} width ${w}: no legend covers a plotted point`, c.boxes >= 1 && c.points > 0 && c.covered === 0, JSON.stringify(c));
+    }
+}
+// and at desktop width the synthetic case keeps the fixed layout and its axis (covering points there is unchanged behaviour)
+await p.goto(`${BASE}/?spec=narrow_legends&fixed=900`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
+ok("0.3.7 spec=narrow_legends width 900: fixed layout", await p.evaluate(() => {
+    const a = document.querySelector('[data-layer="legend"] > rect').getBBox(), b = document.querySelector('[data-layer="set-legend"] > rect').getBBox();
+    return Math.abs(a.y - b.y) < 0.5 && b.x > a.x + a.width; }));
 
 console.log("errors:", [...new Set(errs)]);
 console.log(failed ? `${failed} FAILED` : "all passed");

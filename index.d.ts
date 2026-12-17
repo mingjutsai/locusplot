@@ -219,8 +219,8 @@ export interface LocusPlotProps {
     ldColors?: string[];
     /** title of the r² legend, also used in the default tooltip (default "r² to reference"; e.g. "r² to locus lead") (0.3.5) */
     ldLegendTitle?: string;
-    /** below this width (px) an interactive plot puts its buttons in a row above the plot and stacks the credible-set
-     * legend under the r² legend when there is room (default 600) (0.3.6) */
+    /** below this width (px) an interactive plot puts its buttons in a row above the plot (0.3.6) and places its
+     * legends where they cover no plotted point (0.3.7) (default 600) */
     narrowWidth?: number;
     associationHeight?: number;
     pipHeight?: number;

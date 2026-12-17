@@ -2,6 +2,25 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.7 (2026-12-17)
+
+Fixed
+- Narrow plots (0.3.6 layout): the stacked credible-set legend could cover points, for example the marker of credible
+  set #1 at −log10 P 8.5 on the left of the atlas locus MONDO_0005381_L0001 on a phone. Below `narrowWidth` the legends
+  now take the first layout that covers no plotted point of the association panel, among stacked at the left, stacked
+  at the right, side by side at the left, side by side at the right, and the r² legend left with the credible-set legend
+  right. If every layout would cover a point, the one needing the least extra room is used and the top of the −log10 P
+  axis is raised just enough that the points pass under the legends. A panel too short for the legends (or one that
+  would have to be squeezed to under 40% of its height) gets them in a band above it instead.
+- Wider plots and static rendering are unchanged: every static rendering of the demo loci and specs at 320–1400 px is
+  byte-identical to 0.3.6.
+
+Added
+- Tests: browser checks in Chromium and Firefox that at 320, 390 and 480 px no legend box covers any plotted point of
+  the association panel, for the three demo loci, Fig. 6b and a synthetic case built so that every layout at the top
+  of the panel would cover points (demo spec `narrow_legends`, no real data); the synthetic case keeps the fixed layout
+  at 900 px.
+
 ## 0.3.6 (2026-12-17)
 
 Fixed
