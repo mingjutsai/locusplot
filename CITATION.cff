@@ -6,7 +6,7 @@ authors:
   - family-names: Tsai
     given-names: Ming-Ju
     # orcid: "[TBD]"
-version: 0.3.6
+version: 0.3.7
 date-released: "2026-12-17"
 doi: "10.5281/zenodo.24987404"
 identifiers:

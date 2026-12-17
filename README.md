@@ -83,7 +83,7 @@ interpret the coordinate convention, so give all inputs in the same one.
 | `build` | string | | genome build for the axis label |
 | `ldBreaks`, `ldColors` | arrays | 0, 0.2, 0.4, 0.6, 0.8 and the LocusZoom colours | lower bounds and colours of the r² bins |
 | `ldLegendTitle` | string | "r² to reference" | title of the r² legend, also used in the default tooltip; name the reference variant, e.g. "r² to locus lead" |
-| `narrowWidth` | number | 600 | below this width an interactive plot (e.g. on a phone) puts its buttons in a row above the plot instead of over its top-right corner, and stacks the credible-set legend under the r² legend when the panel has room; static rendering is not affected |
+| `narrowWidth` | number | 600 | below this width an interactive plot (e.g. on a phone) puts its buttons in a row above the plot instead of over its top-right corner, and places the legends where they cover no plotted point: stacked or side by side at the left or the right of the panel, with just enough extra room at the top of the −log10 P axis if every layout would cover a point, or in a band above a panel too short for them; static rendering and wider plots are not affected |
 | `associationHeight`, `pipHeight` | number | 280, 110 | panel heights in pixels |
 | `showPip` | boolean | automatic | force the fine-mapping panel on or off |
 | `pointRadius` | number | 3.2 | radius of a variant marker |
@@ -299,9 +299,9 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 [toolbar widgets](https://github.com/statgen/locuszoom/blob/develop/esm/components/toolbar/widgets.js),
 [npm](https://www.npmjs.com/package/locuszoom)).
 
-| | LocusZoom.js 0.14.0 | locusplot 0.3.6 |
+| | LocusZoom.js 0.14.0 | locusplot 0.3.7 |
 |---|---|---|
-| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.6, on npm (`npm install locusplot`), archived on Zenodo |
+| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.7, on npm (`npm install locusplot`), archived on Zenodo |
 | Runtime dependencies | d3 5, `@hapi/topo`, `gwas-credible-sets`, `just-clone`, `tabix-reader` | none (React as a peer dependency) |
 | Integration | plugin configured by a layout object; draws into a DOM node | React component configured by props |
 | Where data come from | data adapters that fetch from web services (association, LD, genes, recombination, GWAS Catalog) or Tabix files; custom adapters can be written | the host passes arrays; the component makes no requests |

@@ -145,11 +145,74 @@ const LocusPlot = forwardRef(function LocusPlot({
     }, [variants, rs, re, pad]);
 
     const inView = visible.filter((v) => v.pos >= rs && v.pos <= re);
-    const yMax = Math.max(significance ? significance + 1 : 1, ...inView.map((v) => v.logP || 0)) * 1.08;
+    const yMax0 = Math.max(significance ? significance + 1 : 1, ...inView.map((v) => v.logP || 0)) * 1.08;
+
+    // ---- legends of the association panel
+    const legendItems = [
+        { label: "reference", color: REF_COLOR, ref: true },
+        ...ldColors.map((c, i) => ({ color: c, label: `${ldBreaks[i].toFixed(1)}–${(ldBreaks[i + 1] ?? 1).toFixed(1)}` })).reverse(),
+        { label: "no r²", color: NO_LD_COLOR },
+    ];
+    const SET_MAX = 8;
+    const setRows = setIds.slice(0, SET_MAX);
+    const setLegendW = Math.max(96 * fontScale, 30 + Math.max(0, ...setRows.map((id) => String(setLabel(id)).length)) * 6.2 * fontScale);
+    // the r² legend widens for a title of its own (e.g. "r² to locus lead"); with the default title it keeps its width
+    const legendW = ldLegendTitle === DEFAULT_LD_TITLE ? 92 * fontScale
+        : Math.max(92 * fontScale, 14 * fontScale + String(ldLegendTitle).length * CHAR_PX * fontScale), legendRow = 15 * fontScale;
+    const ldLegendH = legendItems.length * legendRow + 22 * fontScale;
+    const setLegendH = (setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale;
+    // narrow interactive plots (below narrowWidth, e.g. a phone; 0.3.6): the buttons sit in a row above the plot instead
+    // of over its top-right corner. 0.3.7: the legends take the layout, among stacked or side by side at the left or the
+    // right, that covers no plotted point with the least headroom; if every layout would cover a point, the -log10 P axis
+    // is extended just enough that the points pass under the legends. Static rendering and wider plots are unchanged.
+    const narrow = interactive && width < narrowWidth;
+    const legendLayout = useMemo(() => {
+        const right = width - M.right - 8;
+        const sets = showLegend && setIds.length > 0;
+        const lay = (ld, st) => ({ ld, st: sets ? st : null });
+        const fixed = lay({ x: M.left + 8, y: 8 }, { x: M.left + 16 + legendW, y: 8 });
+        if (!narrow || !showLegend || !showAssociation) return { ...fixed, yMax: yMax0, band: 0 };
+        const under = 8 + ldLegendH + 6;
+        const canStack = under + setLegendH <= assocH - 4;
+        const candidates = [
+            ...(canStack ? [lay({ x: M.left + 8, y: 8 }, { x: M.left + 8, y: under }),
+                lay({ x: right - Math.max(legendW, setLegendW), y: 8 }, { x: right - Math.max(legendW, setLegendW), y: under })] : []),
+            fixed,
+            lay({ x: right - legendW - (sets ? setLegendW + 8 : 0), y: 8 }, { x: right - setLegendW, y: 8 }),
+            lay({ x: M.left + 8, y: 8 }, { x: right - setLegendW, y: 8 }),
+        ];
+        const r0 = pointRadius * 1.6 + 1;       // the largest marker (the reference diamond), and a pixel to spare
+        let best = null;
+        for (const c of candidates) {
+            const boxes = [[c.ld.x, c.ld.y, legendW, ldLegendH], ...(c.st ? [[c.st.x, c.st.y, setLegendW, setLegendH]] : [])];
+            // the smallest axis top at which every point under a box lies below it (y offsets from the panel top)
+            let need = yMax0;
+            for (const v of inView) {
+                const px = x(v.pos);
+                for (const [bx, by, bw, bh] of boxes) {
+                    if (px + r0 < bx || px - r0 > bx + bw) continue;
+                    const free = 1 - (by + bh + r0 + 2) / assocH;
+                    need = Math.max(need, free > 0.05 ? (v.logP || 0) / free : Infinity);
+                }
+            }
+            if (!best || need < best.yMax - 1e-9) best = { ...c, yMax: need, band: 0 };
+            if (need <= yMax0) break;
+        }
+        // a panel too short for the legends (or one that would have to be squeezed to under 40% of its height): the
+        // legends go into a band above the panel, side by side when they fit, else stacked
+        if (best.yMax > yMax0 * 2.5) {
+            const side = !sets || legendW + 8 + setLegendW <= plotW - 16;
+            const band = (side ? Math.max(ldLegendH, sets ? setLegendH : 0) : ldLegendH + 6 + setLegendH) + 10;
+            return { ...lay({ x: M.left + 8, y: 4 - band }, side ? { x: M.left + 16 + legendW, y: 4 - band } : { x: M.left + 8, y: 10 + ldLegendH - band }),
+                yMax: yMax0, band };
+        }
+        return best;
+    }, [narrow, showLegend, showAssociation, inView, x, width, assocH, legendW, setLegendW, ldLegendH, setLegendH, setIds.length, pointRadius, yMax0]); // eslint-disable-line react-hooks/exhaustive-deps
+    const yMax = Number.isFinite(legendLayout.yMax) ? legendLayout.yMax : yMax0;
 
     // ---- layout, top to bottom
     const headH = title || panelLabel ? F(16) + 8 : 0;
-    const top = { assoc: 12 + headH };
+    const top = { assoc: 12 + headH + legendLayout.band };
     top.pip = showAssociation ? top.assoc + assocH + 34 : top.assoc;
     const yA = linear([0, yMax], [top.assoc + assocH, top.assoc]);
     const yP = linear([0, 1], [top.pip + pipHeight, top.pip + 6]);
@@ -395,26 +458,9 @@ const LocusPlot = forwardRef(function LocusPlot({
         </g>
     );
     const moving = interactive ? { transform: `translate(${dragPx}px,0)` } : undefined;
-    const legendItems = [
-        { label: "reference", color: REF_COLOR, ref: true },
-        ...ldColors.map((c, i) => ({ color: c, label: `${ldBreaks[i].toFixed(1)}–${(ldBreaks[i + 1] ?? 1).toFixed(1)}` })).reverse(),
-        { label: "no r²", color: NO_LD_COLOR },
-    ];
-    const SET_MAX = 8;
-    const setRows = setIds.slice(0, SET_MAX);
-    const setLegendW = Math.max(96 * fontScale, 30 + Math.max(0, ...setRows.map((id) => String(setLabel(id)).length)) * 6.2 * fontScale);
-    // the r² legend widens for a title of its own (e.g. "r² to locus lead"); with the default title it keeps its width
-    const legendW = ldLegendTitle === DEFAULT_LD_TITLE ? 92 * fontScale
-        : Math.max(92 * fontScale, 14 * fontScale + String(ldLegendTitle).length * CHAR_PX * fontScale), legendRow = 15 * fontScale;
-    // narrow interactive plots (below narrowWidth, e.g. a phone; 0.3.6): the buttons sit in a row above the plot instead
-    // of over its top-right corner, and the credible-set legend is stacked under the r² legend when there is room, so
-    // that neither the buttons nor the legends cover the top of the plot. Static rendering and wider plots are unchanged.
-    const narrow = interactive && width < narrowWidth;
-    const ldLegendH = legendItems.length * legendRow + 22 * fontScale;
-    const setLegendH = (setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale;
-    const stackSets = narrow && 8 + ldLegendH + 6 + setLegendH <= assocH - 4;
-    const setLegendX = stackSets ? M.left + 8 : M.left + 16 + legendW;
-    const setLegendY = stackSets ? top.assoc + 8 + ldLegendH + 6 : top.assoc + 8;
+    const ldLegendX = legendLayout.ld.x, ldLegendY = top.assoc + legendLayout.ld.y;
+    const setLegendX = legendLayout.st ? legendLayout.st.x : M.left + 16 + legendW;
+    const setLegendY = top.assoc + (legendLayout.st ? legendLayout.st.y : 8);
     const sel = selected && inView.find((v) => key(v) === selected);
     const ring = (v, stroke = "#111", extra = 3.5, exportAs) => v && (
         <g pointerEvents="none" key={`ring${key(v)}${stroke}`} data-export={exportAs}>
@@ -426,7 +472,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     // labels of lead variants, placed around their points so that they cover no other point, label or legend (0.3.3)
     const markerR = (v) => (v.ref ? pointRadius * 1.6 : has(v.cs) ? pointRadius * 1.35 * 1.2 : pointRadius);
     const legendBoxes = showLegend ? [
-        { x1: M.left + 8, y1: top.assoc + 8, x2: M.left + 8 + legendW, y2: top.assoc + 8 + ldLegendH },
+        { x1: ldLegendX, y1: ldLegendY, x2: ldLegendX + legendW, y2: ldLegendY + ldLegendH },
         ...(setIds.length ? [{ x1: setLegendX, y1: setLegendY, x2: setLegendX + setLegendW, y2: setLegendY + setLegendH }] : []),
     ] : [];
     const leadLabels = useMemo(() => {
@@ -637,10 +683,10 @@ const LocusPlot = forwardRef(function LocusPlot({
                     {interactive ? ring(sel, "#111", 3.5, "selection") : null}
                     {showLegend ? (
                         <g fontSize={F(11)} fill={AXIS} data-layer="legend">
-                            <rect x={M.left + 8} y={top.assoc + 8} width={legendW} height={legendItems.length * legendRow + 22 * fontScale} fill="#fff" fillOpacity="0.85" stroke={GRID} />
-                            <text x={M.left + 14} y={top.assoc + 8 + 14 * fontScale}>{ldLegendTitle}</text>
+                            <rect x={ldLegendX} y={ldLegendY} width={legendW} height={ldLegendH} fill="#fff" fillOpacity="0.85" stroke={GRID} />
+                            <text x={ldLegendX + 6} y={ldLegendY + 14 * fontScale}>{ldLegendTitle}</text>
                             {legendItems.map((l, i) => (
-                                <g key={l.label} transform={`translate(${M.left + 20},${top.assoc + 8 + 26 * fontScale + i * legendRow})`}>
+                                <g key={l.label} transform={`translate(${ldLegendX + 12},${ldLegendY + 26 * fontScale + i * legendRow})`}>
                                     {l.ref ? <path d={diamond(0, 0, 5)} fill={l.color} /> : <circle r="4" fill={l.color} />}
                                     <text x="10" y={4 * fontScale}>{l.label}</text>
                                 </g>
