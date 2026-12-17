@@ -2,6 +2,17 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.5 (2026-12-17)
+
+Added
+- `ldLegendTitle`: the title of the r² legend, which is also used in the default tooltip (for example "r² to locus
+  lead" where the reference is a locus lead). The default stays "r² to reference", so plots that do not set it are
+  drawn exactly as before. A custom title widens the legend box to fit it, scaled with `fontScale`; with the default title
+  the box keeps its width of 92 px.
+- Tests: static rendering with the default and a custom title (text, box width, `fontScale`); browser checks in
+  Chromium and Firefox that the default wording is unchanged, that a custom title is drawn inside its box and that
+  the default tooltip uses it. The demo takes `?ldLegendTitle=`.
+
 ## 0.3.4 (2026-12-09)
 
 Fixed
