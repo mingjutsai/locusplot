@@ -184,6 +184,31 @@ for (const n of [20000]) {
     ok("0.3.5 default tooltip uses the legend title", /r² to locus lead: /.test(tip2) && !/r² to reference/.test(tip2), tip2.replace(/\n/g, " | "));
 }
 
+// 0.3.6: below narrowWidth (600 px) the buttons sit in a row above the plot and the credible-set legend is stacked under
+// the r² legend when the panel has room for both (else it stays beside it); at desktop width both stay as before. Hover
+// still finds the point under the pointer and the tooltip sits beside it.
+for (const [q, w, want, place] of [["locus=eBMD_L0356", 390, "above", "under"], ["spec=fig6b_DKK1", 390, "above", "beside"],
+    ["spec=fig6b_DKK1", 900, "over", "beside"], ["locus=eBMD_L0356", 900, "over", "beside"]]) {
+    await p.goto(`${BASE}/?${q}&fixed=${w}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(500);
+    const g = await p.evaluate(() => {
+        const svg = document.querySelector("svg[role=img]").getBoundingClientRect();
+        const c = document.querySelector("[data-controls]");
+        const btns = [...c.querySelectorAll("button")].map((b) => b.getBoundingClientRect());
+        const box = (sel) => { const r = document.querySelector(sel)?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, left: r.left, right: r.right } : null; };
+        return { mode: c.getAttribute("data-controls"), svgTop: svg.top, btnBottom: Math.max(...btns.map((b) => b.bottom)),
+            ld: box('[data-layer="legend"] rect'), sets: box('[data-layer="set-legend"] rect'),
+            hitBtn: btns.some((b) => { const s = document.querySelector('[data-layer="set-legend"] rect')?.getBoundingClientRect(); return s && b.left < s.right && s.left < b.right && b.top < s.bottom && s.top < b.bottom; }) };
+    });
+    ok(`0.3.6 ${q} width ${w}: buttons ${want} the plot`, g.mode === want && (want === "over" || g.btnBottom <= g.svgTop + 0.5), JSON.stringify(g));
+    ok(`0.3.6 ${q} width ${w}: no button on the credible-set legend`, g.sets && !g.hitBtn, JSON.stringify(g.sets));
+    ok(`0.3.6 ${q} width ${w}: set legend ${place} the r² legend`,
+        place === "under" ? g.sets.top >= g.ld.bottom && Math.abs(g.sets.left - g.ld.left) < 1 : Math.abs(g.sets.top - g.ld.top) < 1 && g.sets.left > g.ld.right);
+    const top = await p.evaluate(() => { let best = null; for (const e of document.querySelectorAll('[data-layer="association"] > *')) { const r = e.getBoundingClientRect(); if (r.width && (!best || r.top < best.top)) best = { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top }; } return best; });
+    await p.mouse.move(top.x, top.y); await p.waitForTimeout(200);
+    const tipBox = await p.locator("[role=tooltip]").boundingBox().catch(() => null);
+    ok(`0.3.6 ${q} width ${w}: hover finds the top point and the tooltip sits beside it`, tipBox && Math.abs(tipBox.y - (top.y + 12)) < 3, JSON.stringify({ tipBox, top }));
+}
+
 console.log("errors:", [...new Set(errs)]);
 console.log(failed ? `${failed} FAILED` : "all passed");
 await b.close();

@@ -2,6 +2,22 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.6 (2026-12-17)
+
+Fixed
+- On narrow interactive plots (a phone), the zoom and export buttons sat over the top-right corner of the association
+  panel and covered the credible-set legend and the top of the peak. Below `narrowWidth` (default 600 px) the buttons
+  now sit in a row above the plot, and the credible-set legend is stacked under the r² legend when the panel has room
+  for both (otherwise it stays beside it). Pointer positions and tooltips are measured from the SVG, so hover and click
+  find the same points with the buttons above. Wider plots and static rendering are unchanged: every static rendering
+  of the demo loci and specs at 320–1400 px is byte-identical to 0.3.5.
+
+Added
+- `narrowWidth`.
+- Tests: a static test that rendering below `narrowWidth` is unchanged; browser checks in Chromium and Firefox at 390
+  and 900 px (buttons above or over the plot, no button on the credible-set legend, set legend under or beside the r²
+  legend, tooltip next to the hovered point).
+
 ## 0.3.5 (2026-12-17)
 
 Added
