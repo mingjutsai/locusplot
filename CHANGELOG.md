@@ -2,6 +2,31 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.8 (2026-12-17)
+
+Changed
+- The legend layout of 0.3.7 (no legend box over a plotted point) now applies at every width, interactive and static
+  (`legendPlacement`, default `"auto"`). The fixed top-left layout is tried first and kept whenever it covers no point, so
+  a plot changes only where its legends covered points before (for example the atlas locus eBMD_L0179 on a desktop).
+  Otherwise the legends move (side by side at the right, split left and right, or stacked); if every layout covers a
+  point, the top of the −log10 P axis is raised by at most a quarter, and beyond that the legends go into a band above
+  the panel so that the data keep their scale. A point counts as covered when it overlaps a box or comes within 0.6 px
+  of it (the extent browsers measure).
+- `legendPlacement: "fixed"` keeps the layout of 0.3.7 and earlier at every width: all 104 static renderings of the demo
+  loci and specs (320–1400 px) are then byte-identical to 0.3.7.
+- With `"auto"`, 66 of the 104 renderings are byte-identical to 0.3.7 and the other 38 are exactly those in which a
+  legend covered points in 0.3.7 (now none): the demo loci at 320–640 px (Ap-LM_L0225 also at 900 px), Fig. 6b
+  (`spec_fig6b_DKK1`) at 320–900 px, and the synthetic specs `narrow_legends` and `dense_wide` at every width.
+- The clearance test of a point at the bottom of a short panel no longer counts it as covered when it lies below the
+  legend (before, a legend reaching within 5% of the panel bottom counted every point under it as covered).
+
+Added
+- `legendPlacement`; demo spec `dense_wide` (synthetic dense desktop case, no real data); the demo takes
+  `?legendPlacement=`.
+- Tests: browser checks in Chromium and Firefox that no legend box covers any plotted point at 320, 390, 480, 900, 1100
+  and 1400 px for the demo loci, Fig. 6b and the two synthetic specs, and that `legendPlacement=fixed` keeps the fixed
+  layout; the static test of narrow widths updated for 0.3.8.
+
 ## 0.3.7 (2026-12-17)
 
 Fixed

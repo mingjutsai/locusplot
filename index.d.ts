@@ -222,6 +222,9 @@ export interface LocusPlotProps {
     /** below this width (px) an interactive plot puts its buttons in a row above the plot (0.3.6) and places its
      * legends where they cover no plotted point (0.3.7) (default 600) */
     narrowWidth?: number;
+    /** "auto" (default, 0.3.8): at every width the legends take a layout that covers no plotted point, the fixed one
+     * whenever it covers none; "fixed": always top-left, side by side (as before 0.3.8, for figures that must not move) */
+    legendPlacement?: "auto" | "fixed";
     associationHeight?: number;
     pipHeight?: number;
     /** force the fine-mapping panel on or off */

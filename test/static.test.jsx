@@ -150,10 +150,11 @@ describe("r² legend title (0.3.5)", () => {
 });
 
 describe("narrow plots (0.3.6)", () => {
-    it("leaves static rendering unchanged below narrowWidth: legends side by side", () => {
+    it("narrowWidth does not affect static rendering; legendPlacement fixed keeps the legends side by side (0.3.8)", () => {
         const svg = renderSvg({ ...locusProps(eBMD), width: 390 }).svg;
-        const x = (layer) => Number(svg.match(new RegExp(`data-layer="${layer}"[^>]*>\\s*<rect[^>]*x="([\\d.]+)"`))[1]);
-        expect(x("set-legend")).toBeGreaterThan(x("legend") + 92);
         expect(renderSvg({ ...locusProps(eBMD), width: 390, narrowWidth: 10000 }).svg).toBe(svg);
+        const fixed = renderSvg({ ...locusProps(eBMD), width: 390, legendPlacement: "fixed" }).svg;
+        const x = (s, layer) => Number(s.match(new RegExp(`data-layer="${layer}"[^>]*>\\s*<rect[^>]*x="([\\d.]+)"`))[1]);
+        expect(x(fixed, "set-legend")).toBeGreaterThan(x(fixed, "legend") + 92);
     });
 });
