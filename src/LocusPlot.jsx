@@ -85,7 +85,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     width: widthProp, exportButtons = false, fileName = "locusplot", exportOptions,
     renderTooltip, className, style,
     interactive = true, fontScale = 1, title, panelLabel, showAssociation = true, showLegend = true,
-    compact = false, maxGeneRows, showAxis = true,
+    compact = false, maxGeneRows, showAxis = true, narrowWidth = 600,
 }, ref) {
     const F = (n) => Number((n * fontScale).toFixed(2));        // every font size goes through F
     const assocH = showAssociation ? (associationHeight ?? (compact ? 150 : 280)) : 0;
@@ -257,8 +257,9 @@ const LocusPlot = forwardRef(function LocusPlot({
     }, [variants]); // eslint-disable-line react-hooks/exhaustive-deps
     const pkey = (v) => pointKeys.get(v) ?? key(v);
     // ---- interaction
+    // pointer position in plot (SVG) coordinates; the SVG is not at the top of the wrapper when the buttons sit above it
     const local = (e) => {
-        const b = wrap.current.getBoundingClientRect();
+        const b = (svgRef.current || wrap.current).getBoundingClientRect();
         return [e.clientX - b.left, e.clientY - b.top];
     };
     const nearest = (px, py) => {
@@ -405,6 +406,15 @@ const LocusPlot = forwardRef(function LocusPlot({
     // the r² legend widens for a title of its own (e.g. "r² to locus lead"); with the default title it keeps its width
     const legendW = ldLegendTitle === DEFAULT_LD_TITLE ? 92 * fontScale
         : Math.max(92 * fontScale, 14 * fontScale + String(ldLegendTitle).length * CHAR_PX * fontScale), legendRow = 15 * fontScale;
+    // narrow interactive plots (below narrowWidth, e.g. a phone; 0.3.6): the buttons sit in a row above the plot instead
+    // of over its top-right corner, and the credible-set legend is stacked under the r² legend when there is room, so
+    // that neither the buttons nor the legends cover the top of the plot. Static rendering and wider plots are unchanged.
+    const narrow = interactive && width < narrowWidth;
+    const ldLegendH = legendItems.length * legendRow + 22 * fontScale;
+    const setLegendH = (setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale;
+    const stackSets = narrow && 8 + ldLegendH + 6 + setLegendH <= assocH - 4;
+    const setLegendX = stackSets ? M.left + 8 : M.left + 16 + legendW;
+    const setLegendY = stackSets ? top.assoc + 8 + ldLegendH + 6 : top.assoc + 8;
     const sel = selected && inView.find((v) => key(v) === selected);
     const ring = (v, stroke = "#111", extra = 3.5, exportAs) => v && (
         <g pointerEvents="none" key={`ring${key(v)}${stroke}`} data-export={exportAs}>
@@ -416,9 +426,8 @@ const LocusPlot = forwardRef(function LocusPlot({
     // labels of lead variants, placed around their points so that they cover no other point, label or legend (0.3.3)
     const markerR = (v) => (v.ref ? pointRadius * 1.6 : has(v.cs) ? pointRadius * 1.35 * 1.2 : pointRadius);
     const legendBoxes = showLegend ? [
-        { x1: M.left + 8, y1: top.assoc + 8, x2: M.left + 8 + legendW, y2: top.assoc + 8 + legendItems.length * legendRow + 22 * fontScale },
-        ...(setIds.length ? [{ x1: M.left + 16 + legendW, y1: top.assoc + 8, x2: M.left + 16 + legendW + setLegendW,
-            y2: top.assoc + 8 + (setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale }] : []),
+        { x1: M.left + 8, y1: top.assoc + 8, x2: M.left + 8 + legendW, y2: top.assoc + 8 + ldLegendH },
+        ...(setIds.length ? [{ x1: setLegendX, y1: setLegendY, x2: setLegendX + setLegendW, y2: setLegendY + setLegendH }] : []),
     ] : [];
     const leadLabels = useMemo(() => {
         if (!showAssociation || !leads.size) return [];
@@ -640,15 +649,15 @@ const LocusPlot = forwardRef(function LocusPlot({
                     ) : null}
                     {showLegend && setIds.length ? (
                         <g fontSize={F(11)} fill={AXIS} data-layer="set-legend">
-                            <rect x={M.left + 16 + legendW} y={top.assoc + 8} width={setLegendW} height={(setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale} fill="#fff" fillOpacity="0.85" stroke={GRID} />
-                            <text x={M.left + 22 + legendW} y={top.assoc + 8 + 14 * fontScale}>Credible sets</text>
+                            <rect x={setLegendX} y={setLegendY} width={setLegendW} height={setLegendH} fill="#fff" fillOpacity="0.85" stroke={GRID} />
+                            <text x={setLegendX + 6} y={setLegendY + 14 * fontScale}>Credible sets</text>
                             {setRows.map((id, i) => (
-                                <g key={String(id)} transform={`translate(${M.left + 28 + legendW},${top.assoc + 8 + 26 * fontScale + i * legendRow})`}>
+                                <g key={String(id)} transform={`translate(${setLegendX + 12},${setLegendY + 26 * fontScale + i * legendRow})`}>
                                     <path d={markerPath(shapes.get(id), 0, 0, 4.2)} fill="#ddd" stroke="#111" strokeWidth="0.9" />
                                     <text x="10" y={4 * fontScale}>{setLabel(id)}</text>
                                 </g>
                             ))}
-                            {setIds.length > SET_MAX ? <text x={M.left + 22 + legendW} y={top.assoc + 12 + 26 * fontScale + SET_MAX * legendRow}>+{setIds.length - SET_MAX} more</text> : null}
+                            {setIds.length > SET_MAX ? <text x={setLegendX + 6} y={setLegendY + 4 + 26 * fontScale + SET_MAX * legendRow}>+{setIds.length - SET_MAX} more</text> : null}
                         </g>
                     ) : null}
                     {/* x axis, drawn under the association panel */}
@@ -741,13 +750,18 @@ const LocusPlot = forwardRef(function LocusPlot({
     );
 
     if (!interactive) return svg;     // static rendering: the drawing only
+    // distance from the top of the wrapper to the SVG (the button row above it on narrow plots), for the tooltip
+    const svgOffset = () => (narrow && svgRef.current && wrap.current
+        ? svgRef.current.getBoundingClientRect().top - wrap.current.getBoundingClientRect().top : 0);
     return (
         <div
             ref={wrap} className={className} tabIndex={0} role="group" onKeyDown={onKeyDown}
             aria-label={`Regional association plot of chromosome ${chrom}. Arrow keys pan, plus and minus zoom, zero shows the whole locus.`}
             style={{ position: "relative", width: widthProp ? width : "100%", font: FONT, userSelect: "none", ...style }}
         >
-            <div style={{ position: "absolute", right: M.right + 4, top: (showAssociation ? top.assoc : 12 + headH) + 4, display: "flex", gap: 3, zIndex: 2 }}>
+            <div data-controls={narrow ? "above" : "over"} style={narrow
+                ? { display: "flex", justifyContent: "flex-end", flexWrap: "wrap", gap: 3, padding: `0 ${M.right}px 4px 0` }
+                : { position: "absolute", right: M.right + 4, top: (showAssociation ? top.assoc : 12 + headH) + 4, display: "flex", gap: 3, zIndex: 2 }}>
                 <button type="button" style={btn} title="Zoom out" aria-label="Zoom out" onClick={() => setRegion(zoomRegion(region, 2))}>−</button>
                 <button type="button" style={btn} title="Zoom in" aria-label="Zoom in" onClick={() => setRegion(zoomRegion(region, 0.5))}>+</button>
                 <button type="button" style={btn} title="Show the whole locus" aria-label="Show the whole locus" onClick={() => setRegion([start, end])}>reset</button>
@@ -763,7 +777,7 @@ const LocusPlot = forwardRef(function LocusPlot({
                 <div
                     role="tooltip"
                     style={{
-                        position: "absolute", left: Math.max(0, Math.min(hover.x + 12, width - 190)), top: hover.y + 12, zIndex: 3, pointerEvents: "none",
+                        position: "absolute", left: Math.max(0, Math.min(hover.x + 12, width - 190)), top: hover.y + 12 + svgOffset(), zIndex: 3, pointerEvents: "none",
                         background: "#fff", border: "1px solid #999", borderRadius: 4, padding: "5px 8px", boxShadow: "0 1px 4px rgba(0,0,0,0.2)",
                         fontSize: 12, lineHeight: 1.35, maxWidth: 260, userSelect: "text",
                     }}
