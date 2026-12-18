@@ -2,6 +2,23 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.3.9 (2026-12-18)
+
+Fixed
+- Interactive plots wider than `narrowWidth`: when the legends moved to the right of the panel (0.3.8), they could lie
+  under the zoom and export buttons, which sit over the panel's top-right corner (the atlas locus MONDO_0005319_L0001 on
+  a desktop). A legend at the right now starts below the button row. Static rendering has no buttons and is unchanged
+  by this.
+- The clearance between a legend and the nearest plotted point on wider plots is 1.5 px (0.6 px in 0.3.8), so that the
+  rendered markers, strokes included, stay clear of the legends in every browser. This moves the legends of 9 of the
+  104 static renderings of the demo specs (the synthetic `narrow_legends` and `dense_wide` only); the demo loci and
+  Fig. 6b render as in 0.3.8.
+
+Added
+- Tests: a browser check in Chromium and Firefox that no button lies over a legend at 320–1400 px for the demo loci,
+  Fig. 6b and the synthetic specs (it fails with 0.3.8 at 900–1400 px). The no-cover check allows for Firefox measuring
+  a stroked path with its miter (1.5 px).
+
 ## 0.3.8 (2026-12-17)
 
 Changed

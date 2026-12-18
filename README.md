@@ -300,9 +300,9 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 [toolbar widgets](https://github.com/statgen/locuszoom/blob/develop/esm/components/toolbar/widgets.js),
 [npm](https://www.npmjs.com/package/locuszoom)).
 
-| | LocusZoom.js 0.14.0 | locusplot 0.3.8 |
+| | LocusZoom.js 0.14.0 | locusplot 0.3.9 |
 |---|---|---|
-| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.8, on npm (`npm install locusplot`), archived on Zenodo |
+| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.9, on npm (`npm install locusplot`), archived on Zenodo |
 | Runtime dependencies | d3 5, `@hapi/topo`, `gwas-credible-sets`, `just-clone`, `tabix-reader` | none (React as a peer dependency) |
 | Integration | plugin configured by a layout object; draws into a DOM node | React component configured by props |
 | Where data come from | data adapters that fetch from web services (association, LD, genes, recombination, GWAS Catalog) or Tabix files; custom adapters can be written | the host passes arrays; the component makes no requests |

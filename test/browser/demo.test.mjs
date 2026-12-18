@@ -211,12 +211,18 @@ for (const [q, w, want] of [["locus=eBMD_L0356", 390, "above", "under"], ["spec=
 
 // 0.3.7: at phone widths no legend box covers any plotted point of the association panel, in the demo loci, the specs
 // with credible sets and a synthetic case built so that every layout at the top of the panel would cover points
-const covered = () => p.evaluate(() => {
+// Firefox's getBoundingClientRect of a stroked path includes the stroke's miter at sharp corners (about 1.5 px around
+// the reference diamond), so there a box counts as covering a point only when they overlap by more than that
+const TOL = engine === "firefox" ? 1.5 : 0;
+const covered = () => p.evaluate((TOL) => {
     const boxes = [...document.querySelectorAll('[data-layer="legend"] > rect, [data-layer="set-legend"] > rect')].map((r) => r.getBoundingClientRect());
     const pts = [...document.querySelectorAll('[data-layer="association"] > *')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-    const hit = pts.filter((q) => boxes.some((b) => q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom));
-    return { boxes: boxes.length, points: pts.length, covered: hit.length, first: hit[0] ? [Math.round(hit[0].left), Math.round(hit[0].top)] : null };
-});
+    const hit = pts.filter((q) => boxes.some((b) => q.left + TOL < b.right && b.left + TOL < q.right && q.top + TOL < b.bottom && b.top + TOL < q.bottom));
+    // 0.3.9: no zoom or export button over a legend (on desktop the buttons sit over the panel's top-right corner)
+    const btns = [...document.querySelectorAll("[data-controls] button")].map((x) => x.getBoundingClientRect());
+    const onLegend = btns.filter((q) => boxes.some((b) => q.left < b.right && b.left < q.right && q.top < b.bottom && b.top < q.bottom)).length;
+    return { boxes: boxes.length, points: pts.length, covered: hit.length, onLegend, first: hit[0] ? [Math.round(hit[0].left), Math.round(hit[0].top)] : null };
+}, TOL);
 // 0.3.8: the same at desktop widths, and for a dense wide case like the atlas locus eBMD_L0179 (spec dense_wide);
 // Fig. 6c has no association panel, so no legends
 for (const q of ["locus=eBMD_L0356", "locus=Ap-LM_L0225", "locus=Ap-LM_L0363", "spec=fig6b_DKK1", "spec=narrow_legends", "spec=dense_wide"]) {
@@ -224,6 +230,7 @@ for (const q of ["locus=eBMD_L0356", "locus=Ap-LM_L0225", "locus=Ap-LM_L0363", "
         await p.goto(`${BASE}/?${q}&fixed=${w}`); await p.waitForSelector("svg[role=img]"); await p.waitForTimeout(400);
         const c = await covered();
         ok(`0.3.7/0.3.8 ${q} width ${w}: no legend covers a plotted point`, c.boxes >= 1 && c.points > 0 && c.covered === 0, JSON.stringify(c));
+        ok(`0.3.9 ${q} width ${w}: no button over a legend`, c.onLegend === 0, JSON.stringify(c));
     }
 }
 // legendPlacement=fixed keeps the fixed layout at any width (figures that must not move)
