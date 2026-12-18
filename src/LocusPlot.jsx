@@ -30,6 +30,7 @@ const has = (v) => v !== null && v !== undefined;
 const num = (n) => Number(n).toLocaleString("en-US");
 
 const DEFAULT_LD_TITLE = "r² to reference";
+const BUTTON_ROW = 30;   // height of the zoom and export buttons over the top of an interactive plot, with a gap
 const defaultTooltip = (v, ldTitle = DEFAULT_LD_TITLE) => (
     <>
         <strong>{v.label || v.id}</strong>
@@ -176,17 +177,22 @@ const LocusPlot = forwardRef(function LocusPlot({
         if (!showLegend || !showAssociation || legendPlacement === "fixed") return { ...fixed, yMax: yMax0, band: 0 };
         const under = 8 + ldLegendH + 6;
         const canStack = under + setLegendH <= assocH - 4;
+        // on an interactive plot wider than narrowWidth the buttons sit over the panel's top-right corner, so a legend at
+        // the right starts below them (0.3.9)
+        const rightTop = interactive && !narrow ? 8 + BUTTON_ROW : 8;
         const stacked = canStack ? [lay({ x: M.left + 8, y: 8 }, { x: M.left + 8, y: under }),
-            lay({ x: right - Math.max(legendW, setLegendW), y: 8 }, { x: right - Math.max(legendW, setLegendW), y: under })] : [];
-        const others = [lay({ x: right - legendW - (sets ? setLegendW + 8 : 0), y: 8 }, { x: right - setLegendW, y: 8 }),
-            lay({ x: M.left + 8, y: 8 }, { x: right - setLegendW, y: 8 })];
+            ...(rightTop + ldLegendH + 6 + setLegendH <= assocH - 4
+                ? [lay({ x: right - Math.max(legendW, setLegendW), y: rightTop }, { x: right - Math.max(legendW, setLegendW), y: rightTop + ldLegendH + 6 })] : [])] : [];
+        const others = [lay({ x: right - legendW - (sets ? setLegendW + 8 : 0), y: rightTop }, { x: right - setLegendW, y: rightTop }),
+            lay({ x: M.left + 8, y: 8 }, { x: right - setLegendW, y: rightTop })];
         // narrow plots try the stacked layouts first (0.3.7); wider plots (0.3.8) keep the fixed layout whenever it
         // covers no point, so their drawing changes only where the legends used to cover points
         const candidates = narrow ? [...stacked, fixed, ...others] : [fixed, ...others, ...stacked];
         // narrow: the largest marker and two pixels to spare for every point (0.3.7); wider: each point's own marker
         // extent (the reference diamond 1.6 r, a set marker at most 1.35 x 1.35 r, a circle r), the box a browser measures
         const rOf = narrow ? () => pointRadius * 1.6 + 1 : (v) => (v.ref ? pointRadius * 1.6 : has(v.cs) ? pointRadius * 1.35 * 1.35 : pointRadius);
-        const gap = narrow ? 2 : 0.6;      // wider: 0.6 px, so that a point touching a box clears it in every browser
+        // wider: 1.5 px, so that a point clears a box in every browser (Firefox measures shapes with half their stroke)
+        const gap = narrow ? 2 : 1.5;
         let best = null;
         for (const c of candidates) {
             const boxes = [[c.ld.x, c.ld.y, legendW, ldLegendH], ...(c.st ? [[c.st.x, c.st.y, setLegendW, setLegendH]] : [])];
