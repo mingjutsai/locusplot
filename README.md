@@ -30,8 +30,9 @@ For figures the association panel, the fine-mapping panel and the legends can be
 fonts scaled, and a title and a panel letter added (see [Figures](#figures)).
 
 Interaction: drag to pan, ctrl or cmd + wheel to zoom (plain scrolling moves the page), double-click to zoom in,
-buttons to zoom and reset, hover for details, click a variant, gene, interval or arc. With the keyboard, when the
-plot has focus: arrow keys pan, `+` and `-` zoom, `0` shows the whole locus. Each track can be collapsed.
+buttons to zoom and reset, hover for a tooltip with the details of the variant or item under the pointer, click a
+variant, gene, interval or arc. With the keyboard, when the plot has focus: arrow keys pan, `+` and `-` zoom, `0`
+shows the whole locus. Each track can be collapsed.
 
 ## Install
 
@@ -325,6 +326,13 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 In short: use LocusZoom.js when the plot should fetch and combine data itself, compare studies, or needs any of
 the analyses above. locusplot fits a site that already holds the data and wants one dependable figure per locus.
 
+An example from the [MSK 3D Epigenome Atlas](https://3dgenome.hsl.harvard.edu), whose website now pins locusplot
+0.3.9 exactly: when its LocusZoom.js plot was replaced by locusplot (then 0.1.0;
+[website PR 34](https://github.com/elainefan331/Musculoskeletal_3D_epigenome_browser/pull/34)), the website's
+JavaScript bundle shrank from 1,766 kB to 1,364 kB, and the two version `overrides` that LocusZoom.js's
+dependencies had needed in the site's `package.json` to clear security advisories could be removed. These figures
+belong to that website and its build, not to the package.
+
 ## Limits
 
 - One association panel and one fine-mapping panel; no stacked studies, no recombination track.
@@ -334,14 +342,19 @@ the analyses above. locusplot fits a site that already holds the data and wants 
   can make labels a little longer than the space reserved for them.
 - Text is not converted to paths; embed the font instead.
 - Touch gestures other than dragging (pinch to zoom) are not implemented.
-- WebKit (Safari's engine) has not been tested; see below.
+- WebKit (Safari's engine) has not been tested; see [Tested platforms](#tested-platforms).
 
-## Browser support
+## Tested platforms
+
+Building locusplot and running its command-line renderer need Node.js 20 or later (`engines` in `package.json`).
+The 96 unit tests (`npm test`) and the command-line renderer were run on Linux (Ubuntu 24.04, x86-64) under
+Node.js 20; under Node.js 18 one unit test fails, because it checks the PNG checksum against `zlib.crc32`, which
+older Node.js lacks. The browser tests pass in Chromium 130 and Firefox 131 (Playwright 1.48). macOS, Windows and
+Safari (WebKit) were not tested: WebKit could not be run on the test machine (its system libraries are missing and
+installing them needs administrator rights).
 
 The component uses pointer events, `ResizeObserver`, SVG `paint-order` and, for PNG export, canvas and `Blob` URLs.
-These are available in current Chrome, Edge, Firefox and Safari. The browser tests pass in Chromium 130 and
-Firefox 131 (Playwright 1.48). WebKit could not be run on the test machine (its system libraries are missing and
-installing them needs administrator rights), so Safari is untested.
+These are available in current Chrome, Edge, Firefox and Safari.
 
 ## Develop
 
