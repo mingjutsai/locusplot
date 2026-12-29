@@ -84,6 +84,7 @@ interpret the coordinate convention, so give all inputs in the same one.
 | `build` | string | | genome build for the axis label |
 | `ldBreaks`, `ldColors` | arrays | 0, 0.2, 0.4, 0.6, 0.8 and the LocusZoom colours | lower bounds and colours of the r² bins |
 | `ldLegendTitle` | string | "r² to reference" | title of the r² legend, also used in the default tooltip; name the reference variant, e.g. "r² to locus lead" |
+| `ldReferenceLabel` | string | "reference" | label of the reference variant (the diamond) in the r² legend, e.g. "locus lead (rs10824766)"; the legend widens for a longer label (0.4.0) |
 | `narrowWidth` | number | 600 | below this width an interactive plot (e.g. on a phone) puts its buttons in a row above the plot instead of over its top-right corner, and places the legends where they cover no plotted point: stacked or side by side at the left or the right of the panel, with just enough extra room at the top of the −log10 P axis if every layout would cover a point, or in a band above a panel too short for them; static rendering and wider plots are not affected |
 | `legendPlacement` | `"auto"` \| `"fixed"` | `"auto"` | `"auto"` (0.3.8): at every width, interactive and static, the legends keep their fixed top-left place when it covers no plotted point; otherwise they move (side by side at the right, split, or stacked), the −log10 P axis is raised by at most a quarter, or they go into a band above the panel. `"fixed"`: always top-left side by side, as before 0.3.8 (figures that must not move) |
 | `associationHeight`, `pipHeight` | number | 280, 110 | panel heights in pixels |
@@ -101,7 +102,7 @@ interpret the coordinate convention, so give all inputs in the same one.
 | `className`, `style` | | | passed to the outer element |
 | `title` | string | | title above the plot |
 | `panelLabel` | string | | panel letter at the top left, for figure assembly |
-| `fontScale` | number | 1 | multiplies every font size (0.8 for a small panel, 1.3 for slides) |
+| `fontScale` | number | 1 | multiplies every font size (0.8 for a small panel, 1.3 for slides); the room for the x axis grows with it (0.4.0) |
 | `showAssociation` | boolean | `true` | `false` leaves out the association panel; the x axis then goes under the genes |
 | `showLegend` | boolean | `true` | `false` leaves out the r² and credible-set legends |
 | `showAxis` | boolean | `true` | `false` leaves out the x axis |
@@ -301,9 +302,9 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 [toolbar widgets](https://github.com/statgen/locuszoom/blob/develop/esm/components/toolbar/widgets.js),
 [npm](https://www.npmjs.com/package/locuszoom)).
 
-| | LocusZoom.js 0.14.0 | locusplot 0.3.9 |
+| | LocusZoom.js 0.14.0 | locusplot 0.4.0 |
 |---|---|---|
-| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.3.9, on npm (`npm install locusplot`), archived on Zenodo |
+| Latest release | 0.14.0, 16 March 2022 (npm and GitHub); the repository's last commit is from May 2025 | 0.4.0, on npm (`npm install locusplot`), archived on Zenodo |
 | Runtime dependencies | d3 5, `@hapi/topo`, `gwas-credible-sets`, `just-clone`, `tabix-reader` | none (React as a peer dependency) |
 | Integration | plugin configured by a layout object; draws into a DOM node | React component configured by props |
 | Where data come from | data adapters that fetch from web services (association, LD, genes, recombination, GWAS Catalog) or Tabix files; custom adapters can be written | the host passes arrays; the component makes no requests |
@@ -321,7 +322,7 @@ repository and its npm record on 7 December 2026 ([README](https://github.com/st
 | Rendering without a browser (Node, command line) | not found in the package | yes (`locusplot/static`, `locusplot render`) |
 | Keyboard control | none found in the toolbar code | arrow keys, `+`, `-`, `0`; buttons with accessible names |
 | TypeScript declarations | none in the package | yes |
-| Size | not measured here | 43 kB ES module, 14 kB gzipped (component); static rendering is a separate entry |
+| Size | not measured here | 56 kB ES module, 18 kB gzipped (component, 0.4.0); static rendering is a separate entry |
 
 In short: use LocusZoom.js when the plot should fetch and combine data itself, compare studies, or needs any of
 the analyses above. locusplot fits a site that already holds the data and wants one dependable figure per locus.

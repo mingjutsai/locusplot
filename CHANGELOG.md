@@ -2,6 +2,31 @@
 
 Versions follow semantic versioning; each version is a git tag `vX.Y.Z` with a GitHub release that carries the `npm pack` tarball.
 
+## 0.4.0 (2026-12-29)
+
+Added
+- `ldReferenceLabel`: the label of the reference variant (the diamond) in the r² legend, for example "locus lead
+  (rs10824766)" together with `ldLegendTitle: "r² to locus lead"`. The default stays "reference", so plots that do not
+  set it are drawn exactly as before; a longer label widens the legend box to fit it (as a custom `ldLegendTitle` does),
+  scaled with `fontScale`. The demo takes `?ldReferenceLabel=`.
+- Tests: static checks that the axis title with its descenders stays inside the SVG without the association panel and
+  above the next panel with it, at `fontScale` 0.8–3 (they fail with 0.3.9 from 1.18 up), and of the reference label;
+  browser checks in Chromium and Firefox of the same with the text boxes the browsers measure, and two more
+  static-versus-browser comparisons (`fontScale` 1.5, and the reference label).
+
+Fixed
+- With the association panel hidden (`showAssociation: false`, the axis under the genes) and `fontScale` above 1, the
+  bottom of the x-axis title was clipped by the edge of the SVG: the comma in "(Mb, GRCh38)" lost its tail and looked
+  like a period (Fig. 6c, `fontScale` 1.18), and at 1.5 the whole lower part of the title was cut off. The room for the
+  axis was a fixed 34 px; it now grows with `fontScale` (ticks, tick labels, title and its descenders, rounded up to whole
+  pixels) and never shrinks below 34 px. With the association panel shown, the same room separates the axis title from
+  the PIP panel or the first track, which a larger font made the title run into before.
+- Output: at `fontScale` 1 (and below) every rendering is byte-identical to 0.3.9 (all demo loci and specs at
+  320–1400 px). At `fontScale` above 1, plots with an x axis are a few pixels taller and everything below the
+  association panel moves down by the same amount; a figure drawn with a larger `fontScale` should be re-rendered.
+- README: the component's size in the comparison table (56 kB ES module, 18 kB gzipped) had not been updated since an
+  earlier version (it read 43 kB and 14 kB).
+
 ## 0.3.9 (2026-12-18)
 
 Fixed

@@ -217,6 +217,41 @@ const canon = async (svgText) => p.evaluate((s) => {
     for (const c of doc.children) if (c.localName !== "title") walk(c);
     return out;
 }, svgText);
+// ---- 0.4.0: room for the x-axis title and the reference label of the r² legend. The text box a browser measures spans
+// the font's whole ascent and descent (Firefox's reaches about 0.33 em below the baseline with DejaVu Sans), more than the
+// ink of any glyph, so a box that ends exactly at the SVG's bottom or at the next panel leaves the descenders clear
+const axisRoom = () => p.evaluate(() => {
+    const svg = document.querySelector("svg[role=img]");
+    const t = [...svg.querySelectorAll('[data-layer="x-axis"] > text')].pop().getBBox();
+    const frames = [...svg.querySelectorAll('rect[fill="none"]')].map((r) => r.getBBox()).sort((a, b) => a.y - b.y);
+    // a frame starting below the axis title's top: the PIP panel under the association panel's axis
+    const next = frames.find((f) => f.y > t.y);
+    return { bottom: t.y + t.height, height: svg.height.baseVal.value, next: next ? next.y : null };
+});
+for (const fs_ of [1, 1.18, 1.5, 2]) {
+    for (const spec of ["fig6c_DKK1", "tss_labels"]) {
+        await open(`spec=${spec}&fontScale=${fs_}`);
+        const r = await axisRoom();
+        ok(`0.4.0 axis title inside the SVG without the association panel: ${spec}, fontScale ${fs_}`, r.bottom <= r.height + 0.01,
+            `text box bottom ${r.bottom.toFixed(1)}, SVG height ${r.height}`);
+    }
+    await open(`locus=eBMD_L0356&fixed=900&fontScale=${fs_}`);
+    const r = await axisRoom();
+    ok(`0.4.0 axis title above the PIP panel: eBMD_L0356, fontScale ${fs_}`, r.next !== null && r.bottom <= r.next + 0.01,
+        `text box bottom ${r.bottom.toFixed(1)}, next panel ${r.next}`);
+}
+await open("locus=eBMD_L0356&fixed=900&ldLegendTitle=r%C2%B2%20to%20locus%20lead&ldReferenceLabel=locus%20lead%20(rs10824766)");
+const refL = await p.evaluate(() => {
+    const g = document.querySelector('[data-layer="legend"]'), box = g.querySelector("rect").getBBox();
+    // item texts sit in a <g transform="translate(x,y)">, the title directly in the layer
+    const dx = (t) => Number((t.parentNode.getAttribute("transform") || "translate(0,0)").match(/translate\(([-\d.]+)/)[1]);
+    const texts = [...g.querySelectorAll("text")].map((t) => ({ s: t.textContent, right: dx(t) + t.getBBox().x + t.getBBox().width }));
+    return { right: box.x + box.width, labels: texts.map((t) => t.s), maxRight: Math.max(...texts.map((t) => t.right)) };
+});
+ok("0.4.0 ldReferenceLabel drawn inside the r² legend", refL.labels.includes("locus lead (rs10824766)") && !refL.labels.includes("reference") && refL.maxRight <= refL.right,
+    `widest text ends at ${refL.maxRight.toFixed(1)}, box at ${refL.right.toFixed(1)}`);
+await p.locator("svg[role=img]").screenshot({ path: `${out}/${engine}_040_ref_label.png` });
+
 const cases = [
     ["eBMD_L0356", "locus=eBMD_L0356&fixed=900", locusProps(data("eBMD_L0356")), 900],
     ["Ap-LM_L0363 (plain)", "locus=Ap-LM_L0363&fixed=900&plain=1", locusProps(data("Ap-LM_L0363"), { plain: true }), 900],
@@ -226,6 +261,10 @@ const cases = [
     ["TSS label spec (0.3.3)", "spec=tss_labels", specProps("tss_labels"), specProps("tss_labels").width],
     ["Ap-LM_L0225 edge genes (0.3.4)", "spec=edge_genes_ApLM_L0225", specProps("edge_genes_ApLM_L0225"), specProps("edge_genes_ApLM_L0225").width],
     ["Ap-LM_L0225 edge genes, 760 px (0.3.4)", "spec=edge_genes_ApLM_L0225_narrow", specProps("edge_genes_ApLM_L0225_narrow"), 760],
+    ["TSS label spec, fontScale 1.5 (0.4.0)", "spec=tss_labels&fontScale=1.5", { ...specProps("tss_labels"), fontScale: 1.5 }, specProps("tss_labels").width],
+    // legendPlacement fixed: an interactive plot moves a legend at the right below its buttons (0.3.9), static rendering not
+    ["eBMD_L0356, fontScale 1.5, reference label (0.4.0)", "locus=eBMD_L0356&fixed=900&fontScale=1.5&legendPlacement=fixed&ldReferenceLabel=locus%20lead%20(rs10824766)",
+        { ...locusProps(data("eBMD_L0356")), fontScale: 1.5, legendPlacement: "fixed", ldReferenceLabel: "locus lead (rs10824766)" }, 900],
 ];
 for (const [name, query, props, width] of cases) {
     await open(query);

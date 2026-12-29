@@ -149,6 +149,61 @@ describe("r² legend title (0.3.5)", () => {
     });
 });
 
+describe("reference label of the r² legend (0.4.0)", () => {
+    const base = { ...locusProps(eBMD), width: 900 };
+    const legend = (svg) => svg.match(/<g[^>]*data-layer="legend"[^>]*>([\s\S]*?<\/g>)\s*<\/g>/)[1];
+    const boxWidth = (svg) => Number(svg.match(/data-layer="legend"[^>]*>\s*<rect[^>]*width="([\d.]+)"/)[1]);
+    it("keeps the default label and the output of 0.3.9", () => {
+        const svg = renderSvg(base).svg;
+        expect(legend(svg)).toContain(">reference<");
+        expect(renderSvg({ ...base, ldReferenceLabel: "reference" }).svg).toBe(svg);
+    });
+    it("draws a label of its own and widens the legend to fit it", () => {
+        const label = "locus lead (rs10824766)";
+        const svg = renderSvg({ ...base, ldReferenceLabel: label, ldLegendTitle: "r² to locus lead" }).svg;
+        expect(legend(svg)).toContain(`>${label}<`);
+        expect(legend(svg)).not.toContain(">reference<");
+        expect(boxWidth(svg)).toBeCloseTo(28 + label.length * 6.6, 1);
+        // with the default title, only the label sets the width
+        expect(boxWidth(renderSvg({ ...base, ldReferenceLabel: label }).svg)).toBeCloseTo(28 + label.length * 6.6, 1);
+        // a short label keeps the minimum width
+        expect(boxWidth(renderSvg({ ...base, ldReferenceLabel: "lead" }).svg)).toBe(92);
+    });
+});
+
+describe("room for the x axis title (0.4.0)", () => {
+    // the axis title is the last text of the x-axis group: its baseline plus its descender (at most 0.3 em in the fonts
+    // the plot asks for or falls back to; Arial 0.21, DejaVu Sans 0.24) must stay inside the SVG when the axis goes
+    // last, and above the next panel when it goes under the association panel
+    const axisTitle = (svg) => {
+        const g = svg.match(/data-layer="x-axis"[\s\S]*?<\/g>\s*<\/g>|data-layer="x-axis"[\s\S]*$/)[0];
+        const t = [...g.matchAll(/<text x="[\d.]+" y="([\d.]+)" text-anchor="middle" font-size="([\d.]+)">Chromosome/g)][0];
+        return { y: Number(t[1]), size: Number(t[2]) };
+    };
+    const panelSpec = JSON.parse(fs.readFileSync(new URL("../demo/data/spec_tss_labels.json", import.meta.url)));
+    for (const fontScale of [0.8, 1, 1.18, 1.5, 2, 3]) {
+        it(`keeps the descenders inside the SVG without the association panel, fontScale ${fontScale}`, () => {
+            for (const props of [{ ...panelSpec, fontScale }, { ...locusProps(eBMD), width: 900, showAssociation: false, fontScale }]) {
+                const { svg, height } = renderSvg(props);
+                const t = axisTitle(svg);
+                expect(t.y + 0.3 * t.size).toBeLessThanOrEqual(height);
+            }
+        });
+        it(`keeps the axis title above the next panel, fontScale ${fontScale}`, () => {
+            const { svg } = renderSvg({ ...locusProps(eBMD), width: 900, fontScale });
+            const t = axisTitle(svg);
+            // the next panel is the PIP frame (or the first track title); every y below the association panel
+            const assocBottom = Number(svg.match(/<rect x="56" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="none"/).slice(1).reduce((a, b) => Number(a) + Number(b)));
+            const next = Math.min(...[...svg.matchAll(/<rect x="56" y="([\d.]+)"[^>]*fill="none"/g)].map((m) => Number(m[1])).filter((y) => y > assocBottom));
+            expect(t.y + 0.3 * t.size).toBeLessThanOrEqual(next);
+        });
+    }
+    it("leaves fontScale 1 as in 0.3.9 (34 px for the axis)", () => {
+        const { svg, height } = renderSvg(panelSpec);
+        expect(height - axisTitle(svg).y).toBe(8);
+    });
+});
+
 describe("narrow plots (0.3.6)", () => {
     it("narrowWidth does not affect static rendering; legendPlacement fixed keeps the legends side by side (0.3.8)", () => {
         const svg = renderSvg({ ...locusProps(eBMD), width: 390 }).svg;
