@@ -219,6 +219,9 @@ export interface LocusPlotProps {
     ldColors?: string[];
     /** title of the r² legend, also used in the default tooltip (default "r² to reference"; e.g. "r² to locus lead") (0.3.5) */
     ldLegendTitle?: string;
+    /** label of the reference variant (the diamond) in the r² legend (default "reference"; e.g. "locus lead (rs10824766)");
+     * the legend widens for a longer label (0.4.0) */
+    ldReferenceLabel?: string;
     /** below this width (px) an interactive plot puts its buttons in a row above the plot (0.3.6) and places its
      * legends where they cover no plotted point (0.3.7) (default 600) */
     narrowWidth?: number;

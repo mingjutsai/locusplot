@@ -30,6 +30,7 @@ const has = (v) => v !== null && v !== undefined;
 const num = (n) => Number(n).toLocaleString("en-US");
 
 const DEFAULT_LD_TITLE = "r² to reference";
+const DEFAULT_LD_REFERENCE_LABEL = "reference";
 const BUTTON_ROW = 30;   // height of the zoom and export buttons over the top of an interactive plot, with a gap
 const defaultTooltip = (v, ldTitle = DEFAULT_LD_TITLE) => (
     <>
@@ -81,6 +82,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     region: regionProp, onRegionChange, onVariantClick, onGeneClick,
     significance = -Math.log10(5e-8), build,
     ldBreaks = DEFAULT_LD_BREAKS, ldColors = DEFAULT_LD_COLORS, ldLegendTitle = DEFAULT_LD_TITLE,
+    ldReferenceLabel = DEFAULT_LD_REFERENCE_LABEL,
     associationHeight, pipHeight = 110, showPip, pointRadius = 3.2,
     credibleSets, labelLeadVariants = false, highlight, highlightGenes,
     width: widthProp, exportButtons = false, fileName = "locusplot", exportOptions,
@@ -150,16 +152,20 @@ const LocusPlot = forwardRef(function LocusPlot({
 
     // ---- legends of the association panel
     const legendItems = [
-        { label: "reference", color: REF_COLOR, ref: true },
+        { label: String(ldReferenceLabel), color: REF_COLOR, ref: true },
         ...ldColors.map((c, i) => ({ color: c, label: `${ldBreaks[i].toFixed(1)}–${(ldBreaks[i + 1] ?? 1).toFixed(1)}` })).reverse(),
         { label: "no r²", color: NO_LD_COLOR },
     ];
     const SET_MAX = 8;
     const setRows = setIds.slice(0, SET_MAX);
     const setLegendW = Math.max(96 * fontScale, 30 + Math.max(0, ...setRows.map((id) => String(setLabel(id)).length)) * 6.2 * fontScale);
-    // the r² legend widens for a title of its own (e.g. "r² to locus lead"); with the default title it keeps its width
-    const legendW = ldLegendTitle === DEFAULT_LD_TITLE ? 92 * fontScale
-        : Math.max(92 * fontScale, 14 * fontScale + String(ldLegendTitle).length * CHAR_PX * fontScale), legendRow = 15 * fontScale;
+    // the r² legend widens for a title of its own (e.g. "r² to locus lead") or a reference label of its own (e.g.
+    // "locus lead (rs10824766)", 0.4.0; the label starts 22 px into the box); with the default texts it keeps its width
+    const legendW = ldLegendTitle === DEFAULT_LD_TITLE && ldReferenceLabel === DEFAULT_LD_REFERENCE_LABEL ? 92 * fontScale
+        : Math.max(92 * fontScale,
+            ldLegendTitle === DEFAULT_LD_TITLE ? 0 : 14 * fontScale + String(ldLegendTitle).length * CHAR_PX * fontScale,
+            ldReferenceLabel === DEFAULT_LD_REFERENCE_LABEL ? 0 : 28 + String(ldReferenceLabel).length * CHAR_PX * fontScale),
+        legendRow = 15 * fontScale;
     const ldLegendH = legendItems.length * legendRow + 22 * fontScale;
     const setLegendH = (setRows.length + (setIds.length > SET_MAX ? 1 : 0)) * legendRow + 22 * fontScale;
     // narrow interactive plots (below narrowWidth, e.g. a phone; 0.3.6): the buttons sit in a row above the plot instead
@@ -227,12 +233,18 @@ const LocusPlot = forwardRef(function LocusPlot({
     // ---- layout, top to bottom
     const headH = title || panelLabel ? F(16) + 8 : 0;
     const top = { assoc: 12 + headH + legendLayout.band };
-    top.pip = showAssociation ? top.assoc + assocH + 34 : top.assoc;
+    // room for the x axis: ticks (4), tick labels (baseline F(12) below the ticks), the axis title (baseline F(14) further
+    // down) and its descenders (F(4) below its baseline, the tail of the comma in "(Mb, GRCh38)"; without the association
+    // panel the axis starts 4 px above the bottom of the genes, so there 4 + F(4)). 34 px at fontScale 1 as before; 0.4.0:
+    // it grows with fontScale (rounded up to whole pixels), so that larger fonts are neither clipped at the bottom of the
+    // SVG (association panel hidden) nor drawn into the panel below; it never shrinks below 34
+    const axisGap = showAxis ? Math.max(34, Math.ceil(4 + F(12) + F(14) + F(4))) : 34;
+    top.pip = showAssociation ? top.assoc + assocH + axisGap : top.assoc;
     const yA = linear([0, yMax], [top.assoc + assocH, top.assoc]);
     const yP = linear([0, 1], [top.pip + pipHeight, top.pip + 6]);
     const bpPerPx = span / plotW;
 
-    let cursor = (hasPip ? top.pip + pipHeight : showAssociation ? top.assoc + assocH + 34 : top.assoc) + 6;
+    let cursor = (hasPip ? top.pip + pipHeight : showAssociation ? top.assoc + assocH + axisGap : top.assoc) + 6;
     const laid = tracks.map((t, i) => {
         const key = t.id ?? t.title ?? `track${i}`;
         const closed = collapsed[key] ?? !!t.collapsed;
@@ -322,7 +334,7 @@ const LocusPlot = forwardRef(function LocusPlot({
     const geneRows = Math.min(Math.max(1, packed.rows), geneRowLimit);
     const genesBottom = geneTop + geneRows * GENE_ROW + 8;
     const axisTop = showAssociation ? top.assoc + assocH : genesBottom - 4;   // without the association panel the axis goes last
-    const height = genesBottom + (!showAssociation && showAxis ? 34 : 0);
+    const height = genesBottom + (!showAssociation && showAxis ? axisGap : 0);
 
     const color = (v) => ldColor(v.r2, v.ref, ldBreaks, ldColors);
     const key = (v) => v.id || `${v.pos}`;
